@@ -37,7 +37,10 @@ export function SegmentedControl<T extends string>({
               onChange(options[next].id);
               (event.currentTarget.parentElement?.children[next] as HTMLElement)?.focus();
             }}>
-            {active && <motion.span className="segment-indicator" layoutId={layoutId} transition={SPRING_PILL} aria-hidden="true" />}
+            {active && (
+              <motion.span className="segment-indicator" layoutId={layoutId} layoutDependency={value}
+                transition={SPRING_PILL} aria-hidden="true" />
+            )}
             {icon || label}
             {typeof count === 'number' && <span className="segment-count" aria-hidden="true">{count}</span>}
           </button>

@@ -43,14 +43,15 @@ export function WorkspaceTitle({
           <ArrowClockwise size={18} />
         </Button>
         <Button variant="icon" size="sm" title={inspectorLabel + ' (Ctrl+I)'} aria-label={inspectorLabel}
-          aria-pressed={inspector} onClick={onToggleInspector}>
+          aria-expanded={inspector} aria-controls="inspector-panel" onClick={onToggleInspector}>
           <SidebarSimple size={19} className="rotate-180" weight={inspector ? 'duotone' : 'regular'} />
         </Button>
       </>
     }>
       <div className="nav-heading">
         <Wordmark />
-        <Button variant="icon" size="sm" title={sidebarLabel + ' (Ctrl+\\)'} aria-label={sidebarLabel} onClick={onToggleSidebar}>
+        <Button variant="icon" size="sm" title={sidebarLabel + ' (Ctrl+\\)'} aria-label={sidebarLabel}
+          aria-expanded={sidebar} aria-controls="directory-tree" onClick={onToggleSidebar}>
           <SidebarSimple size={19} />
         </Button>
       </div>

@@ -947,7 +947,7 @@ export function App({ boot }: { boot: BootPayload }) {
             onClose={requestClose}
           />
           <div className="workspace-layout">
-            {sidebarOpen && <div className="tree-mask" aria-hidden="true" onClick={closeMobileTree} />}
+            <div className="tree-mask" aria-hidden="true" onClick={closeMobileTree} />
             <Sidebar
               open={sidebarOpen}
               root={root}
@@ -1073,10 +1073,8 @@ export function App({ boot }: { boot: BootPayload }) {
                 )}
               </footer>
             </main>
-            {showInspector && (
-              <div className="inspector-mask" onClick={toggleInspector} aria-hidden="true" />
-            )}
-            {showInspector && (
+            <div className="inspector-mask" onClick={toggleInspector} aria-hidden="true" />
+            <div className="inspector-slot" id="inspector-panel" inert={!showInspector}>
               <Inspector
                 target={activeTarget}
                 example={example}
@@ -1124,7 +1122,7 @@ export function App({ boot }: { boot: BootPayload }) {
                 onLocate={locate}
                 onClose={toggleInspector}
               />
-            )}
+            </div>
           </div>
         </>
       )}

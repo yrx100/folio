@@ -38,6 +38,66 @@ async function check(view, sizes = mainSizes) {
   }
 }
 
+async function checkPanel(side, width, drawer) {
+  const right = side === 'right';
+  await size(width, 480);
+  await go('workspace');
+  await page.locator('.file-list, .file-cards').waitFor();
+  const toggle = page.locator(right ? '[aria-controls="inspector-panel"]' : '.nav-heading button');
+  const content = right ? page.getByRole('complementary', { name: '备注详情栏' }) : page.getByRole('tree');
+  const scroller = page.locator(right ? '.inspector-scroll' : '.tree-scroll');
+  const position = await scroller.evaluate(el => { el.scrollTop = 72; return el.scrollTop; });
+  assert(position > 0);
+
+  for (const opening of [drawer, !drawer]) {
+    // Sample the actual CSS transitions without timing assertions tied to machine speed.
+    const { before, mid, after } = await toggle.evaluate(async (button, right) => {
+      const panel = document.querySelector(right ? '.inspector-slot' : '.directory-nav');
+      const heading = document.querySelector('.nav-heading');
+      const column = document.querySelector('.workspace-column');
+      const mask = document.querySelector(right ? '.inspector-mask' : '.tree-mask');
+      const layout = document.querySelector('.workspace-layout');
+      const editor = document.querySelector('#inspector-note-input');
+      const measure = () => ({
+        width: panel.getBoundingClientRect().width, title: heading.getBoundingClientRect().width,
+        edge: column.getBoundingClientRect()[right ? 'right' : 'left'], dim: Number(getComputedStyle(mask).opacity),
+        editor: editor.getBoundingClientRect().width, overflow: layout.scrollWidth - layout.clientWidth,
+      });
+      const before = measure();
+      const expanded = button.ariaExpanded;
+      button.click();
+      // Closing the editor checks for unsaved changes before updating the DOM.
+      for (let frame = 0; button.ariaExpanded === expanded && frame < 10; frame++) {
+        await new Promise(requestAnimationFrame);
+      }
+      const transitions = document.getAnimations().filter(a => a instanceof CSSTransition);
+      for (const a of transitions) {
+        a.pause();
+        a.currentTime = a.effect.getTiming().duration / 2;
+      }
+      const mid = measure();
+      for (const a of transitions) a.finish();
+      return { before, mid, after: measure() };
+    }, right);
+    assert(opening ? before.width < mid.width && mid.width < after.width
+      : before.width > mid.width && mid.width > after.width, side + ' panel should animate in both directions');
+    for (const frame of [before, mid, after]) {
+      assert.equal(frame.overflow, 0);
+      assert.equal(frame.editor, before.editor);
+      if (!right) assert.equal(frame.title, frame.width);
+      if (drawer) assert.equal(frame.edge, before.edge);
+      else if (right) assert.equal(frame.edge + frame.width, before.edge + before.width);
+      else assert.equal(frame.edge, frame.width);
+    }
+    if (drawer) {
+      assert(mid.dim > 0 && mid.dim < 1);
+    }
+    assert.equal(await toggle.getAttribute('aria-expanded'), String(opening));
+    assert.equal(await content.count(), Number(opening));
+    assert.equal(await scroller.evaluate(el => el.scrollTop), position);
+  }
+}
+
 try {
   await go();
   await page.locator('#welcome-title').waitFor();
@@ -73,6 +133,27 @@ try {
     await check(section, mainSizes.slice(3));
   }
   await click('关闭设置');
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await checkPanel('left', 1260, false);
+  await checkPanel('left', 880, true);
+  await checkPanel('right', 1260, false);
+  await checkPanel('right', 640, true);
+  await click('在详情栏编辑目录备注');
+  await page.locator('#inspector-note-input:focus').waitFor();
+  await press('Escape');
+  await page.locator('.inspector-slot').waitFor({ state: 'hidden' });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await press('Control+\\');
+  await page.getByRole('tree').waitFor();
+  assert.equal(await page.locator('.directory-nav').evaluate(el => el.getAnimations().length), 0);
+  await press('Escape');
+  await page.getByRole('tree').waitFor({ state: 'hidden' });
+  await press('Control+i');
+  await page.getByRole('button', { name: '关闭详情栏' }).waitFor();
+  assert.equal(await page.locator('.inspector-slot').evaluate(el => el.getAnimations().length), 0);
+  await press('Escape');
+  await page.getByRole('button', { name: '展开详情栏' }).waitFor();
+  console.log('PASS: both side panels, drawer masks, editor width, scroll positions, keyboard and reduced motion');
   await go('quick');
   await page.locator('.quick-editor').waitFor();
   await check('quick editor', quickSizes);

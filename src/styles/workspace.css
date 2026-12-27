@@ -2,6 +2,7 @@
   --tree-width: clamp(208px, 18.8vw, 268px);
   --rail-width: 56px;
   --nav-width: var(--rail-width);
+  --panel-motion: .24s cubic-bezier(.32, 0, .2, 1);
   --inspector-width: clamp(294px, 25.3vw, 370px);
   height: 100%;
   display: flex;
@@ -16,9 +17,12 @@
   justify-content: space-between;
   padding: 0 12px 0 18px;
   flex: none;
+  transition: width var(--panel-motion), padding-inline var(--panel-motion);
 }
-.folio-app:not(.tree-expanded) .nav-heading { padding: 0; justify-content: center; }
-.folio-app:not(.tree-expanded) .nav-heading .wordmark { display: none; }
+.nav-heading .wordmark { min-width: 0; overflow: clip; overflow-clip-margin: 2px; flex-shrink: 1; }
+.folio-app:not(.tree-expanded) .nav-heading {
+  padding-inline: calc((var(--rail-width) - 32px) / 2);
+}
 .breadcrumbs {
   min-width: 0;
   display: flex;
@@ -65,49 +69,88 @@
 .workspace-search kbd { border-color: var(--border-hairline); margin-right: 1px; }
 .workspace-search svg { flex: none; }
 .workspace-layout {
+  --workspace-edge: 10px;
   position: relative;
   display: flex;
   flex: 1;
   min-height: 0;
   gap: 0;
-  padding: 0 10px 10px 0;
+  padding: 0 var(--workspace-edge) var(--workspace-edge) 0;
 }
 .directory-nav {
+  --rail-button: calc(var(--rail-width) - 16px);
   display: flex;
   min-height: 0;
   flex-direction: column;
   width: var(--nav-width);
   flex: none;
   padding: 0 12px;
+  overflow: clip;
+  transition: width var(--panel-motion), padding var(--panel-motion), box-shadow var(--panel-motion);
 }
+/* Keep the tree at its reading width while the outer panel reveals it. */
+.nav-tree {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  width: calc(var(--tree-width) - 24px);
+}
+.nav-tree, .nav-heading .wordmark, .nav-shortcut :is(span, kbd) {
+  transition: opacity .18s ease-in, translate var(--panel-motion), visibility .18s;
+}
+.folio-app:not(.tree-expanded) :is(.nav-tree, .nav-heading .wordmark, .nav-shortcut span, .nav-shortcut kbd) {
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity .1s ease-out, translate .18s var(--ease-out), visibility .1s;
+}
+.folio-app:not(.tree-expanded) :is(.nav-tree, .nav-heading .wordmark) { translate: -10px 0; }
 .nav-shortcuts { display: grid; gap: 1px; margin: 4px 0 0; padding-bottom: 14px; border-bottom: 1px solid var(--border-hairline); }
 .nav-shortcut {
+  min-width: 0;
   min-height: 36px;
   display: flex;
   align-items: center;
   text-align: left;
   gap: 10px;
   padding-inline: 11px;
+  white-space: nowrap;
+  overflow: clip;
   border-radius: var(--field-radius);
   color: var(--ink-secondary);
   font-weight: 560;
-  transition: background-color .15s;
+  transition: background-color .15s, padding-inline var(--panel-motion), right var(--panel-motion);
 }
 .nav-shortcut kbd { margin-left: auto; }
 .nav-shortcut:hover { background: var(--bg-hover); color: var(--ink-primary); }
 .nav-footer {
-  display: flex;
-  gap: 3px;
-  align-items: center;
+  position: relative;
+  flex: none;
+  height: 45px;
   border-top: 1px solid var(--border-hairline);
   margin-top: auto;
-  padding: 8px 0 0;
+  transition: height var(--panel-motion);
 }
-.nav-footer .nav-shortcut { flex: 1; }
+.nav-footer .nav-shortcut { position: absolute; inset: auto 70px 0 0; }
+.nav-footer .button {
+  position: absolute;
+  bottom: 2px;
+  right: 0;
+  transition: right var(--panel-motion), bottom var(--panel-motion), width var(--panel-motion),
+    color .15s, background-color .15s, transform .15s var(--ease-out);
+}
+.nav-footer .button:not(:last-child) { right: 35px; }
 .folio-app:not(.tree-expanded) .directory-nav { padding-inline: 8px; }
-.folio-app:not(.tree-expanded) .nav-shortcut { justify-content: center; padding: 0; }
-.folio-app:not(.tree-expanded) .nav-footer { flex-direction: column-reverse; align-items: stretch; }
-.folio-app:not(.tree-expanded) .nav-footer .button { width: 100%; }
+.folio-app:not(.tree-expanded) .nav-shortcut { padding-inline: calc((var(--rail-button) - 19px) / 2); }
+.folio-app:not(.tree-expanded) .nav-shortcuts .nav-shortcut:first-child { padding-inline: calc((var(--rail-button) - 18px) / 2); }
+.folio-app:not(.tree-expanded) .nav-footer { height: 115px; }
+.folio-app:not(.tree-expanded) .nav-footer .nav-shortcut { right: 0; }
+.folio-app:not(.tree-expanded) .nav-footer .button {
+  width: var(--rail-button);
+  right: 0;
+  bottom: 39px;
+}
+.folio-app:not(.tree-expanded) .nav-footer .button:last-child { bottom: 74px; }
 .tree-heading {
   display: flex;
   align-items: center;
@@ -181,7 +224,21 @@ button.tree-toggle:hover { color: var(--ink-primary); background: var(--bg-activ
 .example-notice p { font-size: 12px; line-height: 1.65; margin: 0 14px; color: var(--ink-muted); }
 .example-notice img { width: 100%; margin-top: -2px; }
 [data-theme="dark"] .example-notice img { filter: brightness(.8); }
-.tree-mask, .inspector-mask { display: none; }
+.tree-mask, .inspector-mask {
+  display: none;
+  position: absolute;
+  inset: 0;
+  background: var(--scrim);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity var(--panel-motion), visibility var(--panel-motion);
+}
+.tree-expanded .tree-mask, .has-inspector .inspector-mask {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+}
 
 .workspace-column {
   --page-pad: clamp(18px, 2vw, 32px);
@@ -418,36 +475,43 @@ button.tree-toggle:hover { color: var(--ink-primary); background: var(--bg-activ
   .example-notice { display: none; }
 }
 @media (max-width: 1020px) {
-  .folio-app { --nav-width: var(--rail-width); --tree-width: 237px; --inspector-width: 266px; }
-  .nav-heading { width: var(--rail-width); padding: 0; justify-content: center; }
-  .nav-heading .wordmark { display: none; }
-  .tree-expanded .nav-heading { width: var(--tree-width); padding-inline: 12px; justify-content: space-between; }
-  .tree-expanded .nav-heading .wordmark { display: inline-flex; }
-  .tree-expanded .workspace-layout { padding-left: var(--rail-width); }
-  .tree-expanded .directory-nav {
+  .folio-app { --tree-width: 237px; --inspector-width: 266px; }
+  .nav-heading { padding-inline: 12px; }
+  /* Keep the rail in place and let the drawer slide over the file list. */
+  .workspace-layout { padding-left: var(--rail-width); }
+  .directory-nav {
     position: absolute;
     z-index: 8;
     inset: 0 auto 0 0;
-    width: var(--tree-width);
-    padding-bottom: 9px;
+    padding-bottom: var(--workspace-edge);
     border-radius: 0 12px 0 0;
-    background: var(--bg-chrome);
-    box-shadow: 15px 14px 32px #10264415;
-    animation: appear .19s var(--ease-out);
   }
-  .tree-mask { display: block; position: absolute; z-index: 7; inset: 0; background: var(--scrim); }
+  /* Hide the drawer surface only after it clears the workspace shadow. */
+  .directory-nav::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: var(--bg-chrome);
+    visibility: hidden;
+    transition: visibility var(--panel-motion);
+  }
+  .tree-expanded .directory-nav::before { visibility: visible; }
+  .tree-expanded .directory-nav { padding-bottom: 9px; box-shadow: 15px 14px 32px #10264415; }
+  .tree-mask { display: block; z-index: 7; }
   .tree-expanded .breadcrumbs .crumb:not(.current) { display: none; }
   .workspace-search { width: 180px; }
   .workspace-search kbd { display: none; }
 }
 @media (max-width: 740px) {
-  .workspace-layout { padding: 0 6px 6px 0; }
+  .workspace-layout { --workspace-edge: 6px; }
   .folio-app { --rail-width: 49px; }
   .workspace-search { width: clamp(110px, 29vw, 170px); margin-right: 0; }
   .breadcrumbs .crumb:not(.current), .tree-expanded .breadcrumbs { display: none; }
-  .tree-expanded .nav-heading { width: var(--rail-width); justify-content: center; padding: 0; }
-  .tree-expanded .nav-heading .wordmark { display: none; }
-  .inspector-mask { display: block; position: absolute; inset: 0; z-index: 4; background: var(--scrim); }
+  .nav-heading { width: var(--rail-width); justify-content: center; padding: 0; }
+  .nav-heading .wordmark { display: none; }
+  .has-inspector:not(.tree-expanded) .directory-nav { z-index: 3; }
+  .inspector-mask { display: block; z-index: 4; }
 }
 @media (max-width: 505px) {
   .workspace-column { --page-pad: 12px; }

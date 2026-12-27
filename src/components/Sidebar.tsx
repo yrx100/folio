@@ -126,41 +126,39 @@ export function Sidebar({
     <aside className="directory-nav" aria-label="工作区导航">
       <div className="nav-shortcuts">
         <button className="nav-shortcut" type="button" title="首页" aria-label="首页" onClick={onHome}>
-          <House size={18} weight="duotone" />{open && <span>首页</span>}
+          <House size={18} weight="duotone" /><span>首页</span>
         </button>
         <button className="nav-shortcut" type="button" data-tour="switch" title="打开其他工作目录 (Ctrl+O)"
-          aria-keyshortcuts="Control+O" aria-label={open ? undefined : '打开文件夹'} onClick={onPickRoot}>
+          aria-keyshortcuts="Control+O" aria-label="打开文件夹" onClick={onPickRoot}>
           <FolderPlus size={19} weight="duotone" />
-          {open && <><span>打开文件夹</span><kbd aria-hidden="true">Ctrl O</kbd></>}
+          <span>打开文件夹</span><kbd aria-hidden="true">Ctrl O</kbd>
         </button>
       </div>
-      {open && (
-        <>
-          <h2 className="tree-heading" title={root}><TreeStructure size={14} />目录树</h2>
-          <div ref={tree} className="tree-scroll" role="tree" aria-label="目录结构"
-            onKeyDown={navigateTree}
-            onFocus={event => {
-              const active = event.target;
-              if (!active.matches('.tree-entry, .tree-more')) return;
-              const previous = event.currentTarget.querySelector<HTMLButtonElement>('button[tabindex="0"]');
-              if (previous) previous.tabIndex = -1;
-              active.tabIndex = 0;
-            }}>
-            {renderNode(folderItem(root))}
+      <div id="directory-tree" className="nav-tree" inert={!open}>
+        <h2 className="tree-heading" title={root}><TreeStructure size={14} />目录树</h2>
+        <div ref={tree} className="tree-scroll" role="tree" aria-label="目录结构"
+          onKeyDown={navigateTree}
+          onFocus={event => {
+            const active = event.target;
+            if (!active.matches('.tree-entry, .tree-more')) return;
+            const previous = event.currentTarget.querySelector<HTMLButtonElement>('button[tabindex="0"]');
+            if (previous) previous.tabIndex = -1;
+            active.tabIndex = 0;
+          }}>
+          {renderNode(folderItem(root))}
+        </div>
+        {example && (
+          <div className="example-notice">
+            <strong>示例文件夹</strong>
+            <p>在这里试写备注，退出后清空。拟稿使用本地示例。</p>
+            <img alt="" src={valley} draggable={false} />
           </div>
-          {example && (
-            <div className="example-notice">
-              <strong>示例文件夹</strong>
-              <p>在这里试写备注，退出后清空。拟稿使用本地示例。</p>
-              <img alt="" src={valley} draggable={false} />
-            </div>
-          )}
-        </>
-      )}
+        )}
+      </div>
       <div className="nav-footer">
         <button type="button" className="nav-shortcut" data-tour="settings" aria-label="设置"
           title="设置 (Ctrl+,)" onClick={onOpenSettings}>
-          <GearSix size={19} />{open && <span>设置</span>}
+          <GearSix size={19} /><span>设置</span>
         </button>
         <Button variant="icon" size="sm" title="快速上手 (F1)" aria-label="快速上手" onClick={onStartTour}>
           <Question size={18} />

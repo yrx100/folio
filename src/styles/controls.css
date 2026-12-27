@@ -53,7 +53,8 @@
 .button-subtle { color: var(--ink-secondary); background: var(--bg-subtle); }
 .button-ghost, .button-icon { color: var(--ink-secondary); }
 .button-icon { width: var(--button-size); padding: 0; }
-.button-icon[aria-pressed="true"] { color: var(--accent-text); background-color: var(--accent-soft); }
+.button-icon[aria-pressed="true"],
+.button-icon[aria-controls="inspector-panel"][aria-expanded="true"] { color: var(--accent-text); background-color: var(--accent-soft); }
 :is(.button-icon, .button-ghost, .button-subtle):hover:enabled { color: var(--ink-primary); background-color: var(--bg-hover); }
 .button-primary kbd { color: inherit; border-color: currentColor; opacity: .8; font-weight: 400; }
 .button.size-lg:hover:enabled { transform: translateY(-2px); }
