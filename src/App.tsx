@@ -19,6 +19,7 @@ import {
   applyThemeToDocument,
   loadPreferences,
   needsWelcome,
+  needsFirstGuide,
   finishWelcome,
   pushRecentRoot,
   resolveDarkTheme,
@@ -109,6 +110,7 @@ export function App({ boot }: { boot: BootPayload }) {
   const searchRef = useRef<HTMLInputElement>(null);
   const settingsDialogRef = useRef<HTMLDialogElement>(null);
   const guideRef = useRef<ReturnType<typeof showGuide> | null>(null);
+  const pendingHomeGuide = useRef(false);
 
   const epochRef = useRef(0);
   const fetchIdRef = useRef(0);
@@ -256,6 +258,11 @@ export function App({ boot }: { boot: BootPayload }) {
     setIntro(false);
   }
 
+  function startUsing() {
+    pendingHomeGuide.current = needsFirstGuide();
+    transitionStartScreen(begin);
+  }
+
   function closeMobileTree() {
     if (window.innerWidth <= 1020) setSidebarOpen(false);
   }
@@ -347,6 +354,8 @@ export function App({ boot }: { boot: BootPayload }) {
   }
 
   async function pickWorkspace() {
+    // The native picker can stay open while the home animation finishes.
+    pendingHomeGuide.current = false;
     if (!await confirmLeave()) return;
     try {
       const chosen = await rpc<string | null>('pick');
@@ -357,6 +366,7 @@ export function App({ boot }: { boot: BootPayload }) {
   }
 
   async function openRecentWorkspace(path: string) {
+    pendingHomeGuide.current = false;
     if (!await confirmLeave()) return;
     try {
       const confirmed = await rpc<string>('openRoot', { path });
@@ -372,9 +382,26 @@ export function App({ boot }: { boot: BootPayload }) {
   }, []);
 
   function startWalkthrough() {
+    pendingHomeGuide.current = false;
     if (guideRef.current?.isActive()) return;
     guideRef.current = showGuide(inWorkspace, pickWorkspace, workspace.example);
   }
+
+  useEffect(() => {
+    if (!pendingHomeGuide.current) return;
+    const home = document.querySelector('.home-content');
+    if (!home || settingsOpen) {
+      pendingHomeGuide.current = false;
+      return;
+    }
+
+    // Wait for the first target to stop moving before Driver measures it.
+    // With reduced motion the list is empty. Leaving home cancels the tour.
+    void Promise.allSettled(home.getAnimations().map(animation => animation.finished)).then(() => {
+      if (pendingHomeGuide.current && home.isConnected) startWalkthrough();
+    });
+    return () => { pendingHomeGuide.current = false; };
+  }, [intro, inWorkspace, settingsOpen]);
 
   useEffect(() => {
     const narrow = window.matchMedia('(max-width: 1020px)');
@@ -775,6 +802,7 @@ export function App({ boot }: { boot: BootPayload }) {
       const target = e.target as HTMLElement | null;
       const inEditable = target?.matches('textarea, input:not([type=checkbox]), select, [contenteditable=true]');
       const key = e.key.toLowerCase();
+      if (e.key === 'Escape') pendingHomeGuide.current = false;
       if (e.ctrlKey && key === 'o') {
         e.preventDefault();
         pickWorkspace();
@@ -783,7 +811,8 @@ export function App({ boot }: { boot: BootPayload }) {
       if (intro) {
         if (e.key === 'Escape' || (e.key === 'Enter' && !target?.closest('button'))) {
           e.preventDefault();
-          transitionStartScreen(begin);
+          if (e.key === 'Enter') startUsing();
+          else transitionStartScreen(begin);
         }
         return;
       }
@@ -892,7 +921,7 @@ export function App({ boot }: { boot: BootPayload }) {
           isDark={isDark}
           recentRoots={prefs.recentRoots}
           onOpen={pickWorkspace}
-          onBegin={() => transitionStartScreen(begin)}
+          onBegin={startUsing}
           onExample={() => openDir(exampleRoot, true, false, createExample())}
           onReplay={() => transitionStartScreen(() => setIntro(true))}
           onOpenRecent={openRecentWorkspace}

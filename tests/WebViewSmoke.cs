@@ -39,6 +39,10 @@ internal static class WebViewSmoke
             await WaitFor("document.querySelector('#welcome-title') && document.querySelector('.alpine-folder').naturalWidth > 0");
             await Click("开始使用");
             await WaitFor("document.querySelector('#home-title') && localStorage.getItem('folio.welcome.v1') === '1'");
+            await WaitFor("document.querySelector('.driver-popover-title')?.innerText === '打开本地文件夹' && " +
+                "document.querySelector('[data-tour=open].driver-active-element')");
+            await web.ExecuteScriptAsync("document.querySelector('.driver-popover-close-btn').click()");
+            await WaitFor("!document.querySelector('.driver-popover')");
             await Click("体验示例");
             await WaitFor("document.querySelectorAll('.file-row').length === 8");
             await Click("退出示例");
@@ -49,6 +53,10 @@ internal static class WebViewSmoke
 
             await Open("", false);
             await WaitFor("document.querySelector('.empty-screen')");
+            await WaitFor("document.querySelector('.home-content').getAnimations().every(a => a.playState === 'finished')");
+            if (await web.ExecuteScriptAsync("!!document.querySelector('.driver-popover')") != "false")
+                throw new Exception("Guide repeated on restart");
+            Console.WriteLine("PASS: native first-use guide, dismissal and restart without repeating");
             window.Close();
             await Open(file, true);
             await WaitFor("document.querySelector('#quick-note-box:enabled')");

@@ -43,6 +43,9 @@ try {
   await page.locator('#welcome-title').waitFor();
   await check('welcome');
   await click('开始使用');
+  await page.locator('.driver-popover').waitFor();
+  await press('Escape');
+  await page.locator('.driver-popover').waitFor({ state: 'hidden' });
   await check('home');
   await go('delayed');
   await page.locator('.entry-skeletons').waitFor();

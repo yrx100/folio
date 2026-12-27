@@ -82,8 +82,11 @@ try {
   await action('.intro-copy .button-primary');
   await until('.empty-screen');
   await assets();
-  await frames(1);
+  await frames(1.25);
+  await until('.driver-popover');
   await hold(1.2);
+  await action('.driver-popover-close-btn');
+  await frames(.55);
   console.log('home', frame / fps);
   await action('[data-tour="theme"]');
   await until('html[data-theme=dark]');

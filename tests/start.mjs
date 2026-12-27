@@ -14,6 +14,81 @@ const checkVisible = async locator => {
   assert(visible, String(locator) + ' is outside the viewport');
 };
 
+async function firstGuide() {
+  for (const reducedMotion of ['no-preference', 'reduce']) {
+    const { page, go, press, click, close } = await openWindow(browser, { reducedMotion });
+    const tour = page.locator('.driver-popover');
+    const home = page.locator('#home-title');
+    await go();
+    await page.locator('#welcome-title').waitFor();
+    if (reducedMotion === 'no-preference') {
+      await page.waitForFunction(() => document.querySelector('.paper-plane').transform.baseVal.getItem(0).matrix.e > 527);
+      assert.equal(await tour.count(), 0);
+      await click('开始使用');
+    } else {
+      await press('Enter');
+    }
+    await home.waitFor();
+    await checkVisible(tour);
+    assert.equal(await tour.locator('.driver-popover-title').innerText(), '打开本地文件夹');
+    assert.equal(await tour.locator('.driver-popover-progress-text').innerText(), '1 / 4');
+    assert(await page.locator('[data-tour="open"]').evaluate(el => el.classList.contains('driver-active-element')));
+    assert.equal(await seen(page), '1');
+    if (reducedMotion === 'no-preference') {
+      await tour.locator('.driver-popover-close-btn').click();
+      await tour.waitFor({ state: 'hidden' });
+      await click('欢迎页');
+      await page.locator('#welcome-title').waitFor();
+      await page.waitForSelector('html:not([data-start-transition])');
+      await click('开始使用');
+      await home.waitFor();
+      await page.locator('.home-content').evaluate(el => Promise.all(el.getAnimations().map(a => a.finished)));
+      assert.equal(await tour.count(), 0, 'replaying the welcome must not restart the guide');
+    }
+    // Reloading while the guide is still open must also count as a visit.
+    await page.reload();
+    await home.waitFor();
+    await page.locator('.home-content').evaluate(el => Promise.all(el.getAnimations().map(a => a.finished)));
+    assert.equal(await tour.count(), 0, 'the next launch must stay on the home page');
+    await press('F1');
+    await checkVisible(tour);
+    await press('Escape');
+    await tour.waitFor({ state: 'hidden' });
+    await close();
+  }
+}
+
+async function interruptedGuide() {
+  const { page, go, press, click, close } = await openWindow(browser, { reducedMotion: 'no-preference' });
+  await go('delayedPick');
+  await page.addStyleTag({ content: '.home-content { animation-play-state: paused !important }' });
+  await click('开始使用');
+  await page.locator('#home-title').waitFor();
+  await press('Control+o');
+  await page.waitForFunction(() => window.fixture.finishPick);
+  await page.locator('.home-content').evaluate(el => {
+    const animations = el.getAnimations();
+    if (!animations.length) throw new Error('Expected a pending home animation');
+    for (const animation of animations) animation.finish();
+  });
+  await page.evaluate(() => window.fixture.finishPick());
+  await page.locator('.file-list').waitFor();
+  assert.equal(await page.locator('.driver-active').count(), 0, 'home guide followed the picker into the workspace');
+  await close();
+}
+
+async function legacyGuide() {
+  const { page, go, click, close } = await openWindow(browser);
+  await page.addInitScript(() => localStorage.setItem('folio.first-run.v1', '1'));
+  await go();
+  await click('开始使用');
+  await page.locator('#home-title').waitFor();
+  assert.equal(await page.locator('.driver-popover').count(), 0, 'previous users already saw the original guide');
+  await click('快速上手');
+  await checkVisible(page.locator('.driver-popover'));
+  await close();
+}
+
 async function welcome() {
   const { page, role, button, click, go, press, size, close } = await openWindow(browser, { reducedMotion: 'no-preference' });
   await go();
@@ -31,6 +106,7 @@ async function welcome() {
   assert((await plane.evaluate(el => el.transform.baseVal.getItem(0).matrix.e)) < 300);
   await press('Escape');
   await role('heading', '从一个文件夹开始').waitFor();
+  assert.equal(await page.locator('.driver-popover').count(), 0);
   assert.equal(await seen(page), '1');
   await page.reload();
   await role('heading', '从一个文件夹开始').waitFor();
@@ -337,12 +413,15 @@ async function draftProtection() {
 }
 
 try {
+  await firstGuide();
+  await interruptedGuide();
+  await legacyGuide();
   await welcome();
   await example();
   await desktop();
   await draftProtection();
   await largeDirectory();
-  console.log('PASS: first launch, motion and replay, guide, recents, offline example, keyboard, launch recovery, responsive editors, 3000 entries');
+  console.log('PASS: one-time guide, interrupted launch, legacy tour, motion and replay, recents, offline example, keyboard, launch recovery, responsive editors, 3000 entries');
 } finally {
   await browser.close();
 }

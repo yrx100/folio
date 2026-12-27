@@ -24,12 +24,11 @@ try {
   await shot('welcome');
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await click('开始使用');
-  await shot('home');
-  await click('快速上手');
   await page.locator('.driver-popover').waitFor();
   await shot('guide');
   await page.keyboard.press('Escape');
   await page.locator('.driver-popover').waitFor({ state: 'hidden' });
+  await shot('home');
   await click('切换为深色');
   await page.waitForSelector('html[data-theme=dark]');
   await shot('night');

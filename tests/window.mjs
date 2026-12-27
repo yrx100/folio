@@ -65,7 +65,9 @@ function desktopFixture() {
           }
           return reply(Object.fromEntries(q.paths.map(p => [p, map[p] ?? ''])));
         case 'save': map[q.path] = q.value; return reply(q.value);
-        case 'pick': return reply(root);
+        case 'pick':
+          if (mode === 'delayedPick') { state.finishPick = () => reply(root); return; }
+          return reply(root);
         case 'openRoot': return state.offline ? reply(null, '此驱动器未连接') : reply(root);
         case 'suggest': return reply('记录登山路线和沿途观景点');
         case 'commentColumn':

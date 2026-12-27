@@ -99,13 +99,22 @@ export function pushRecentRoot(existing: string[], nextPath: string): string[] {
   return [normalized, ...filtered].slice(0, 6);
 }
 
-// Independent of the legacy guided tour. Only a normal, untargeted launch
-// should introduce the new workspace. Shell editors must never consume it.
+// A previous tour doesn't suppress the new welcome screen, but users who
+// already saw either one shouldn't get another automatic walkthrough.
 const WELCOME_KEY = 'folio.welcome.v1';
+const LEGACY_TOUR_KEY = 'folio.first-run.v1';
 
 export function needsWelcome(): boolean {
   try {
     return localStorage.getItem(WELCOME_KEY) !== '1';
+  } catch {
+    return false;
+  }
+}
+
+export function needsFirstGuide(): boolean {
+  try {
+    return needsWelcome() && localStorage.getItem(LEGACY_TOUR_KEY) !== '1';
   } catch {
     return false;
   }
