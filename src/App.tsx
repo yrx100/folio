@@ -1,14 +1,5 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
-import {
-  ArrowClockwise,
-  ArrowLeft,
-  ArrowUpRight,
-  CaretRight,
-  FolderOpen,
-  Info,
-  SidebarSimple,
-} from '@phosphor-icons/react';
+import { ArrowSquareOut, Keyboard, X } from '@phosphor-icons/react';
 import { onHostEvent, rpc } from '@/bridge';
 import {
   AiProposal,
@@ -27,14 +18,19 @@ import { buildBreadcrumbs, folderItem, parentPath } from '@/utils/paths';
 import {
   applyThemeToDocument,
   loadPreferences,
+  needsWelcome,
+  finishWelcome,
   pushRecentRoot,
   resolveDarkTheme,
   savePreferences,
 } from '@/utils/prefs';
 import { animateThemeChange } from '@/utils/theme-transition';
-import { hasSeenGuide, showGuide } from '@/utils/guide';
-import { cn, SPRING_SNAPPY } from '@/lib/utils';
-import { BrandMark } from '@/components/BrandMark';
+import { transitionStartScreen } from '@/utils/motion';
+import { showGuide } from '@/utils/guide';
+import { cn } from '@/lib/utils';
+import { localWorkspace, createExample, exampleRoot, type Workspace } from '@/workspace';
+import { useDiscardPrompt } from '@/components/ui/discard-prompt';
+import { FolderState } from '@/components/FolderState';
 import { BatchDialog, type Batch } from '@/components/BatchDialog';
 import { BatchSelection } from '@/components/BatchSelection';
 import { FileCards } from '@/components/FileCards';
@@ -43,20 +39,30 @@ import { FolderHeader } from '@/components/FolderHeader';
 import { Inspector } from '@/components/Inspector';
 import { SettingsDialog } from '@/components/SettingsDialog';
 import { Sidebar } from '@/components/Sidebar';
-import { TitleBar } from '@/components/TitleBar';
+import { WorkspaceTitle } from '@/components/WorkspaceTitle';
 import { Welcome } from '@/components/Welcome';
 import { WorkspaceToolbar } from '@/components/WorkspaceToolbar';
 import { Button } from '@/components/ui/button';
 import { ToastBar } from '@/components/ui/toast-bar';
+
+const entryNames = new Intl.Collator('zh-CN', { numeric: true });
 
 export function App({ boot }: { boot: BootPayload }) {
   const [prefs, setPrefs] = useState<UiPreferences>(() => loadPreferences());
   const [isDark, setIsDark] = useState(() => resolveDarkTheme(prefs.theme));
   const requestedTheme = useRef(prefs.theme);
 
-  const [root, setRoot] = useState('');
-  const [currentPath, setCurrentPath] = useState('');
-  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [intro, setIntro] = useState(() => !boot.root && needsWelcome());
+  const [root, setRoot] = useState(boot.root);
+  const [currentPath, setCurrentPath] = useState(boot.root);
+  const [workspace, setWorkspace] = useState<Workspace>(localWorkspace);
+  const [sidebarOpen, setSidebarOpen] = useState(() => window.innerWidth > 1020);
+  // The inspector floats above small windows. Its temporary visibility must
+  // not overwrite the side-by-side layout preference on larger screens.
+  const [drawerOpen, setDrawerOpen] = useState<boolean | null>(() => window.innerWidth <= 740 ? false : null);
+  const [listError, setListError] = useState('');
+  const [readError, setReadError] = useState('');
+  const discard = useDiscardPrompt();
   const [lists, setLists] = useState<Record<string, EntryItem[]>>({});
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [treeLimits, setTreeLimits] = useState<Record<string, number>>({});
@@ -69,13 +75,14 @@ export function App({ boot }: { boot: BootPayload }) {
   const [filter, setFilter] = useState<FilterMode>('all');
   const [sort, setSort] = useState<SortMode>('default');
   const [query, setQuery] = useState('');
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(Boolean(boot.root));
   const [readingNotes, setReadingNotes] = useState(false);
   const [toast, setToast] = useState<{ text: string; isError: boolean }>({ text: '', isError: false });
   const [undo, setUndo] = useState<UndoRecord | null>(null);
 
   // Settings modal state
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [modelDirty, setModelDirty] = useState(false);
   const [settingsPage, setSettingsPage] = useState<SettingsPage>('models');
 
   // Inspector & editing state
@@ -114,6 +121,8 @@ export function App({ boot }: { boot: BootPayload }) {
   const directory = useMemo(() => (currentPath ? folderItem(currentPath) : null), [currentPath]);
   const activeTarget = selectedItem ?? directory;
   const items = lists[currentPath] || [];
+  const inWorkspace = Boolean(currentPath) && !intro;
+  const crumbs = useMemo(() => buildBreadcrumbs(root, currentPath), [root, currentPath]);
 
   useLayoutEffect(() => {
     setIsDark(applyThemeToDocument(prefs.theme, prefs.accent, prefs.density));
@@ -179,21 +188,34 @@ export function App({ boot }: { boot: BootPayload }) {
   const inlineDirty = Boolean(inlineItem) && inlineDraft !== inlineOriginal;
   const proposalDirty = Boolean(aiProposal);
   const isDirty = folderInlineDirty || inspectorDirty || inlineDirty || proposalDirty || batchDirty;
+  const showInspector = inWorkspace && ((drawerOpen ?? prefs.inspectorOpen) ||
+    inspectorDirty || proposalDirty || !!aiGeneratingPath);
+
+  function setInspectorOpen(open: boolean) {
+    if (window.innerWidth <= 740) setDrawerOpen(open);
+    else updatePrefs({ inspectorOpen: open });
+  }
 
   useEffect(() => {
     dirtyRef.current = isDirty;
-    rpc('dirty', { value: isDirty ? '1' : '0' }).catch(() => {});
-  }, [isDirty]);
+    rpc('dirty', { value: isDirty || modelDirty ? '1' : '0' }).catch(() => {});
+  }, [isDirty, modelDirty]);
 
   useEffect(() => {
     if (!toast.text) return;
     const timer = setTimeout(() => setToast({ text: '', isError: false }), 4000);
     return () => clearTimeout(timer);
-  }, [toast.text]);
+  }, [toast]);
 
-  function confirmLeave(): boolean {
+  async function confirmLeave(): Promise<boolean> {
     if (working || saving.current || batch) return false;
-    return !dirtyRef.current || window.confirm('放弃当前尚未保存的备注修改？');
+    return !dirtyRef.current || discard.ask();
+  }
+
+  async function requestClose() {
+    if (saving.current) return;
+    if (dirtyRef.current && !await discard.ask('关闭 Folio 后，尚未保存的备注会丢失。')) return;
+    rpc('close', { value: 'confirmed' }).catch(showError);
   }
 
   function resetEditors() {
@@ -211,13 +233,13 @@ export function App({ boot }: { boot: BootPayload }) {
     dirtyRef.current = false;
   }
 
-  async function loadNotesForPaths(dirPath: string, paths: string[], version: number) {
+  async function loadNotesForPaths(dirPath: string, paths: string[], version: number, source = workspace) {
     for (let i = 0; i < paths.length; i += 90) {
       if (epochRef.current !== version) return;
       const group = paths.slice(i, i + 90);
       const ticket = Symbol();
       for (const path of group) readTickets.current.set(path, ticket);
-      const chunk = await rpc<NotesMap>('notes', { path: dirPath, paths: group });
+      const chunk = await source.read(dirPath, group);
       if (epochRef.current === version) {
         // A window activation read can finish after a save or a newer read.
         for (const path of group) {
@@ -229,23 +251,63 @@ export function App({ boot }: { boot: BootPayload }) {
     }
   }
 
-  async function openDir(targetPath: string, asNewRoot = false, force = false) {
-    if (!targetPath || (!force && !confirmLeave())) return;
+  function begin() {
+    if (intro) finishWelcome();
+    setIntro(false);
+  }
+
+  function closeMobileTree() {
+    if (window.innerWidth <= 1020) setSidebarOpen(false);
+  }
+
+  async function goHome() {
+    if (!await confirmLeave()) return;
+    epochRef.current++;
+    readTickets.current.clear();
+    resetEditors();
+    setRoot('');
+    setCurrentPath('');
+    setLists({});
+    setNotes({});
+    setSelectedItem(null);
+    setChecked(new Set());
+    setUndo(null);
+    setWorkspace(localWorkspace);
+    setLoading(false);
+    setReadingNotes(false);
+    setQuery('');
+    setToast({ text: '', isError: false });
+  }
+
+  async function openDir(
+    targetPath: string, asNewRoot = false, force = false,
+    source = asNewRoot ? localWorkspace : workspace, choice?: EntryItem,
+  ) {
+    if (!targetPath || (!force && !await confirmLeave())) return;
     const version = ++epochRef.current;
     readTickets.current.clear();
+    closeMobileTree();
+    setDrawerOpen(previous => previous === null ? null : false);
+    begin();
     setChecked(new Set());
     resetEditors();
     setLoading(true);
     setReadingNotes(true);
+    setListError('');
+    setReadError('');
     setUndo(null);
     if (asNewRoot) {
+      setWorkspace(source);
       setRoot(targetPath);
       setExpanded(new Set([targetPath]));
+      setTreeLimits({});
       setLists({});
       setNotes({});
-      setPrefs((prev) => ({ ...prev, recentRoots: pushRecentRoot(prev.recentRoots, targetPath) }));
+      if (!source.example) {
+        setPrefs(prev => ({ ...prev, recentRoots: pushRecentRoot(prev.recentRoots, targetPath) }));
+      }
     } else {
-      setExpanded((old) => new Set([...old, targetPath]));
+      setExpanded(old => new Set([...old, targetPath]));
     }
     setCurrentPath(targetPath);
     setSelectedItem(null);
@@ -253,25 +315,39 @@ export function App({ boot }: { boot: BootPayload }) {
     setQuery('');
     if (scrollRef.current) scrollRef.current.scrollTop = 0;
 
+    let listed = false;
     try {
-      const data = await rpc<EntryItem[]>('list', { path: targetPath });
+      const data = await source.list(targetPath);
       if (epochRef.current !== version) return;
-      setLists((prev) => ({ ...prev, [targetPath]: data }));
+      listed = true;
+      setLists(prev => ({ ...prev, [targetPath]: data }));
       setLoading(false);
-      const allPaths = [targetPath, ...data.filter((x) => !x.link).map((x) => x.path)];
-      await loadNotesForPaths(targetPath, allPaths, version);
+      const allPaths = [targetPath, ...data.filter(x => !x.link).map(x => x.path)];
+      await loadNotesForPaths(targetPath, allPaths, version, source);
+      if (choice && epochRef.current === version && !dirtyRef.current && !saving.current) {
+        const selected = data.find(item => item.path === choice.path);
+        if (selected) {
+          setSelectedItem(selected);
+          setInspectorOpen(true);
+          setInspectorFocusNonce(n => n + 1);
+        }
+      }
     } catch (err) {
       if (epochRef.current === version) {
-        setLoading(false);
-        showError(err);
+        const message = err instanceof Error ? err.message : String(err);
+        if (listed) setReadError(message);
+        else setListError(message);
       }
     } finally {
-      if (epochRef.current === version) setReadingNotes(false);
+      if (epochRef.current === version) {
+        setLoading(false);
+        setReadingNotes(false);
+      }
     }
   }
 
   async function pickWorkspace() {
-    if (!confirmLeave()) return;
+    if (!await confirmLeave()) return;
     try {
       const chosen = await rpc<string | null>('pick');
       if (chosen) await openDir(chosen, true, true);
@@ -281,16 +357,13 @@ export function App({ boot }: { boot: BootPayload }) {
   }
 
   async function openRecentWorkspace(path: string) {
-    if (!confirmLeave()) return;
+    if (!await confirmLeave()) return;
     try {
       const confirmed = await rpc<string>('openRoot', { path });
       if (confirmed) await openDir(confirmed, true, true);
     } catch (err: any) {
       showError(err);
-      setPrefs((prev) => ({
-        ...prev,
-        recentRoots: prev.recentRoots.filter((p) => p.toLowerCase() !== path.toLowerCase()),
-      }));
+      // A disconnected drive can come back. Only remove entries explicitly.
     }
   }
 
@@ -299,26 +372,27 @@ export function App({ boot }: { boot: BootPayload }) {
   }, []);
 
   function startWalkthrough() {
-    if (!guideRef.current?.isActive()) {
-      setSidebarOpen(true);
-      guideRef.current = showGuide(Boolean(currentPath), pickWorkspace);
-    }
+    if (guideRef.current?.isActive()) return;
+    guideRef.current = showGuide(inWorkspace, pickWorkspace, workspace.example);
   }
 
   useEffect(() => {
-    if (boot.root || hasSeenGuide()) return;
-    const frame = requestAnimationFrame(() => {
-      guideRef.current = showGuide(false, pickWorkspace);
-    });
+    const narrow = window.matchMedia('(max-width: 1020px)');
+    const compact = window.matchMedia('(max-width: 740px)');
+    const onChange = () => setSidebarOpen(!narrow.matches);
+    const onCompact = () => setDrawerOpen(compact.matches ? false : null);
+    narrow.addEventListener('change', onChange);
+    compact.addEventListener('change', onCompact);
     return () => {
-      cancelAnimationFrame(frame);
+      narrow.removeEventListener('change', onChange);
+      compact.removeEventListener('change', onCompact);
       guideRef.current?.destroy();
     };
   }, []);
 
   useEffect(() => {
     return onHostEvent(async (data) => {
-      if (data.event !== 'activate' || !currentPath || batch || dirtyRef.current || working || saving.current) return;
+      if (data.event !== 'activate' || !inWorkspace || workspace.example || batch || dirtyRef.current || working || saving.current) return;
       const version = epochRef.current;
       const currentItems = lists[currentPath] || [];
       const paths = [currentPath, ...currentItems.filter((i) => !i.link).map((i) => i.path)];
@@ -328,7 +402,7 @@ export function App({ boot }: { boot: BootPayload }) {
         showError(err);
       }
     });
-  }, [currentPath, lists, working, batch]);
+  }, [currentPath, lists, working, batch, workspace, inWorkspace]);
 
   useEffect(() => {
     const dialog = settingsDialogRef.current;
@@ -350,7 +424,7 @@ export function App({ boot }: { boot: BootPayload }) {
     const version = epochRef.current;
     try {
       if (!lists[item.path]) {
-        const data = await rpc<EntryItem[]>('list', { path: item.path });
+        const data = await workspace.list(item.path);
         if (version !== epochRef.current) return;
         setLists((prev) => ({ ...prev, [item.path]: data }));
       }
@@ -364,7 +438,7 @@ export function App({ boot }: { boot: BootPayload }) {
     const id = ++fetchIdRef.current;
     const version = epochRef.current;
     readTickets.current.delete(item.path);
-    const result = await rpc<NotesMap>('notes', { path: item.path, paths: [item.path] });
+    const result = await workspace.read(item.path, [item.path]);
     if (id !== fetchIdRef.current || version !== epochRef.current) {
       throw new Error('__stale__');
     }
@@ -374,9 +448,9 @@ export function App({ boot }: { boot: BootPayload }) {
     return note;
   }
 
-  function selectRow(item: EntryItem | null) {
+  async function selectRow(item: EntryItem | null) {
     if (item?.path === selectedItem?.path) return;
-    if (!confirmLeave()) return;
+    if (!await confirmLeave()) return;
     resetEditors();
     setSelectedItem(item);
   }
@@ -384,14 +458,14 @@ export function App({ boot }: { boot: BootPayload }) {
   async function openInInspector(item: EntryItem) {
     if (item.link || working || saving.current) return;
     if (activeTarget?.path === item.path && (inspectorDirty || aiProposal)) {
-      updatePrefs({ inspectorOpen: true });
+      setInspectorOpen(true);
       setInspectorFocusNonce(n => n + 1);
       return;
     }
-    if (!confirmLeave()) return;
+    if (!await confirmLeave()) return;
     resetEditors();
     setSelectedItem(item.path === currentPath ? null : item);
-    updatePrefs({ inspectorOpen: true });
+    setInspectorOpen(true);
     try {
       const fresh = await refreshSingleNote(item);
       if (dirtyRef.current) return;
@@ -405,7 +479,7 @@ export function App({ boot }: { boot: BootPayload }) {
 
   async function startInlineRowEdit(item: EntryItem) {
     if (item.link) return;
-    if (!confirmLeave()) return;
+    if (!await confirmLeave()) return;
     resetEditors();
     setSelectedItem(item);
     try {
@@ -423,7 +497,7 @@ export function App({ boot }: { boot: BootPayload }) {
     saving.current = true;
     fetchIdRef.current++;
     try {
-      const saved = await rpc<string>('save', { path: item.path, value, original });
+      const saved = await workspace.save(item, value, original);
       readTickets.current.delete(item.path);
       setNotes((prev) => ({ ...prev, [item.path]: saved }));
       if (item.path === activeTarget?.path) {
@@ -444,13 +518,13 @@ export function App({ boot }: { boot: BootPayload }) {
       const saved = await persistNote(item, value, original);
       if (fromAi && saved !== original) {
         setUndo({ item, previous: original, saved });
-      } else if (undo?.item.path === item.path) {
+      } else {
         setUndo(null);
       }
       setInlineItem(null);
       setAiProposal(null);
       dirtyRef.current = false;
-      showNotice(`已保存「${item.name}」的备注`);
+      showNotice(workspace.example ? '已在示例中保存，本地文件保持不变' : `已保存「${item.name}」的备注`);
       return true;
     } catch (err: any) {
       const message = err?.message || String(err);
@@ -464,10 +538,13 @@ export function App({ boot }: { boot: BootPayload }) {
 
   async function startAiForItem(item: EntryItem) {
     if (item.link || working || aiGeneratingPath) return;
-    if ((!aiProposal || activeTarget?.path !== item.path) && !confirmLeave()) return;
+    const previous = aiProposal && activeTarget?.path === item.path ? aiProposal : null;
+    if (!previous && !await confirmLeave()) return;
+    if (previous && previous.text !== previous.generated &&
+      !await discard.ask('重新生成后，您对候选备注的修改会被替换。')) return;
     resetEditors();
     setSelectedItem(item.path === currentPath ? null : item);
-    updatePrefs({ inspectorOpen: true });
+    setInspectorOpen(true);
 
     try {
       const fresh = await refreshSingleNote(item);
@@ -475,7 +552,7 @@ export function App({ boot }: { boot: BootPayload }) {
       setInspectorOriginal(fresh);
       setInspectorDraft(fresh);
       const request = fetchIdRef.current;
-      const profile = await rpc<ModelProfiles>('getSettings');
+      const profile = workspace.example ? { ready: true } : await rpc<ModelProfiles>('getSettings');
       if (request !== fetchIdRef.current || saving.current || dirtyRef.current) return;
       if (!profile.ready) {
         aiAfterSettingsRef.current = item;
@@ -483,23 +560,26 @@ export function App({ boot }: { boot: BootPayload }) {
         setSettingsOpen(true);
         return;
       }
-      await runAiGeneration(item);
+      await runAiGeneration(item, previous);
     } catch (err: any) {
       if (err.message !== '__stale__') showError(err);
     }
   }
 
-  async function runAiGeneration(item: EntryItem) {
+  async function runAiGeneration(item: EntryItem, previous: AiProposal | null = null) {
     if (working || aiGeneratingPath) return;
     setWorking(true);
     setAiGeneratingPath(item.path);
     setInspectorError('');
     setAiProposal(null);
     try {
-      const generated = await rpc<string>('suggest', { path: item.path });
+      const generated = await workspace.suggest(item.path);
+      if (!generated.trim()) throw new Error('没有生成有效的备注。');
+      if (generated.length > (item.dir ? 200 : 2000)) throw new Error('生成的备注超过长度限制。');
       setAiProposal({ path: item.path, text: generated, generated });
       setInspectorFocusNonce((n) => n + 1);
     } catch (err: any) {
+      setAiProposal(previous);
       setInspectorError(err?.message || String(err));
     } finally {
       setAiGeneratingPath(null);
@@ -508,7 +588,8 @@ export function App({ boot }: { boot: BootPayload }) {
   }
 
   async function undoAiSave() {
-    if (!undo || working || !confirmLeave()) return;
+    if (!undo || working || !await confirmLeave()) return;
+    resetEditors();
     setWorking(true);
     try {
       await persistNote(undo.item, undo.previous, undo.saved);
@@ -530,6 +611,13 @@ export function App({ boot }: { boot: BootPayload }) {
     aiAfterSettingsRef.current = null;
     batchAfterSettingsRef.current = null;
     setSettingsOpen(false);
+    setModelDirty(false);
+  }
+
+  async function requestCloseSettings() {
+    if (modelDirty && !await discard.ask('模型设置尚未保存。关闭后，这些修改会丢失。')) return false;
+    closeSettings();
+    return true;
   }
 
   const stats = useMemo(() => {
@@ -553,7 +641,7 @@ export function App({ boot }: { boot: BootPayload }) {
 
   const visibleItems = useMemo(() => {
     const q = query.trim().toLowerCase();
-    const filtered = items.filter((item) => {
+    const filtered = !q && filter === 'all' ? items : items.filter((item) => {
       const note = notes[item.path];
       if (filter === 'noted' && !note) return false;
       if (filter === 'pending' && note !== '') return false;
@@ -565,7 +653,7 @@ export function App({ boot }: { boot: BootPayload }) {
 
     const copy = [...filtered];
     if (sort === 'name') {
-      copy.sort((a, b) => a.name.localeCompare(b.name, 'zh-CN', { numeric: true }));
+      copy.sort((a, b) => entryNames.compare(a.name, b.name));
     } else if (sort === 'modified') {
       copy.sort((a, b) => (b.modified || 0) - (a.modified || 0));
     } else if (sort === 'pending') {
@@ -574,7 +662,7 @@ export function App({ boot }: { boot: BootPayload }) {
         const bPending = notes[b.path] === '' ? 0 : 1;
         if (aPending !== bPending) return aPending - bPending;
         if (a.dir !== b.dir) return a.dir ? -1 : 1;
-        return a.name.localeCompare(b.name, 'zh-CN', { numeric: true });
+        return entryNames.compare(a.name, b.name);
       });
     }
     return copy;
@@ -582,7 +670,7 @@ export function App({ boot }: { boot: BootPayload }) {
 
   const editable = useMemo(() => visibleItems.filter(item => !item.link && typeof notes[item.path] === 'string'),
     [visibleItems, notes]);
-  const selected = editable.filter(item => checked.has(item.path));
+  const selected = useMemo(() => checked.size ? editable.filter(item => checked.has(item.path)) : [], [editable, checked]);
   const selection = {
     checked,
     toggle: (item: EntryItem) => setChecked(prev => {
@@ -605,7 +693,7 @@ export function App({ boot }: { boot: BootPayload }) {
     if (mode === 'ai') {
       setWorking(true);
       try {
-        const profile = await rpc<ModelProfiles>('getSettings');
+        const profile = workspace.example ? { ready: true } : await rpc<ModelProfiles>('getSettings');
         if (!profile.ready) {
           batchAfterSettingsRef.current = { mode, items: targets, notes };
           openSettings('models');
@@ -622,24 +710,101 @@ export function App({ boot }: { boot: BootPayload }) {
     setBatch({ mode, items: targets, notes });
   }
 
+  async function toggleInspector() {
+    // Never hide the only copy of an unsaved editor without confirming.
+    if (showInspector || inlineItem) {
+      if (!await confirmLeave()) return;
+      resetEditors();
+    }
+    setInspectorOpen(!showInspector);
+  }
+
+  async function changeFilter(next: FilterMode, clearQuery = false) {
+    if (!await confirmLeave()) return;
+    resetEditors();
+    setChecked(new Set());
+    setFilter(next);
+    setSelectedItem(null);
+    if (clearQuery) setQuery('');
+    if (scrollRef.current) scrollRef.current.scrollTop = 0;
+  }
+
+  async function changeQuery(next: string) {
+    if (inlineItem) {
+      if (!await confirmLeave()) return;
+      resetEditors();
+    }
+    setChecked(new Set());
+    setQuery(next);
+    if (scrollRef.current) scrollRef.current.scrollTop = 0;
+  }
+
+  async function changeView(view: UiPreferences['view']) {
+    if (prefs.view === view) return;
+    if (inlineItem) {
+      if (!await confirmLeave()) return;
+      resetEditors();
+    }
+    updatePrefs({ view });
+  }
+
+  function toggleTheme(event: React.MouseEvent<HTMLButtonElement>) {
+    changeTheme(resolveDarkTheme(requestedTheme.current) ? 'light' : 'dark', event);
+  }
+
+  function locate(path: string) {
+    if (!workspace.example) rpc('locate', { path }).catch(showError);
+  }
+
+  function editTreeFile(item: EntryItem) {
+    const parent = parentPath(item.path, root);
+    closeMobileTree();
+    if (parent && parent !== currentPath) openDir(parent, false, false, workspace, item);
+    else openInInspector(item);
+  }
+
+  // Keyboard selection needs to follow visual order, including card groups.
+  const navigationItems = useMemo(() => prefs.view === 'cards'
+    ? [...visibleItems.filter(item => item.dir), ...visibleItems.filter(item => !item.dir)]
+    : visibleItems, [visibleItems, prefs.view]);
+
   useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (guideRef.current?.isActive() || batch || (!settingsOpen && document.querySelector('dialog[open]'))) return;
-
-      const targetEl = e.target as HTMLElement | null;
-      const inEditable =
-        targetEl?.tagName === 'INPUT' ||
-        targetEl?.tagName === 'TEXTAREA' ||
-        targetEl?.tagName === 'SELECT';
-
-      if (!settingsOpen && currentPath && (!inEditable || targetEl?.matches('input[type=checkbox]')) &&
-          e.ctrlKey && e.key.toLowerCase() === 'a') {
+    const onKeyDown = async (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.isComposing || guideRef.current?.isActive() ||
+        batch || settingsOpen || document.querySelector('dialog[open]')) return;
+      const target = e.target as HTMLElement | null;
+      const inEditable = target?.matches('textarea, input:not([type=checkbox]), select, [contenteditable=true]');
+      const key = e.key.toLowerCase();
+      if (e.ctrlKey && key === 'o') {
+        e.preventDefault();
+        pickWorkspace();
+        return;
+      }
+      if (intro) {
+        if (e.key === 'Escape' || (e.key === 'Enter' && !target?.closest('button'))) {
+          e.preventDefault();
+          transitionStartScreen(begin);
+        }
+        return;
+      }
+      if (e.ctrlKey && key === ',') {
+        e.preventDefault();
+        openSettings();
+        return;
+      }
+      if (e.key === 'F1') {
+        e.preventDefault();
+        startWalkthrough();
+        return;
+      }
+      if (!inWorkspace) return;
+      if (!inEditable && e.ctrlKey && key === 'a') {
         e.preventDefault();
         if (readingNotes) showNotice('正在读取备注，请稍后再全选。');
         else setChecked(new Set(editable.map(item => item.path)));
         return;
       }
-      if (e.ctrlKey && e.key.toLowerCase() === 'f' && !settingsOpen && currentPath) {
+      if (e.ctrlKey && key === 'f') {
         e.preventDefault();
         searchRef.current?.focus();
         searchRef.current?.select();
@@ -647,279 +812,149 @@ export function App({ boot }: { boot: BootPayload }) {
       }
       if (e.ctrlKey && e.key === '\\') {
         e.preventDefault();
-        setSidebarOpen((v) => !v);
+        setSidebarOpen(v => !v);
         return;
       }
-      if (e.ctrlKey && e.key.toLowerCase() === 'i' && currentPath && !settingsOpen) {
+      if (e.ctrlKey && key === 'i') {
         e.preventDefault();
-        updatePrefs({ inspectorOpen: !prefs.inspectorOpen });
+        toggleInspector();
         return;
       }
-      if (e.ctrlKey && e.key.toLowerCase() === 's' && !settingsOpen) {
+      if (e.ctrlKey && key === 's') {
         e.preventDefault();
         if (working || saving.current) return;
-        if (inlineItem && inlineDirty) {
-          e.preventDefault();
+        if (folderEditing) {
+          document.querySelector<HTMLFormElement>('.directory-note form')?.requestSubmit();
+        } else if (inlineItem && inlineDirty) {
           saveNoteForItem(inlineItem, inlineDraft, inlineOriginal);
-          return;
-        }
-        if (aiProposal && activeTarget && aiProposal.path === activeTarget.path) {
-          e.preventDefault();
-          saveNoteForItem(activeTarget, aiProposal.text, inspectorOriginal, true);
-          return;
-        }
-        if (activeTarget && inspectorDirty) {
-          e.preventDefault();
+        } else if (aiProposal && activeTarget && aiProposal.path === activeTarget.path) {
+          if (aiProposal.text.trim()) saveNoteForItem(activeTarget, aiProposal.text, inspectorOriginal, true);
+        } else if (activeTarget && inspectorDirty) {
           saveNoteForItem(activeTarget, inspectorDraft, inspectorOriginal);
-          return;
         }
+        return;
       }
-      if (e.key === 'F5' && !settingsOpen && currentPath) {
+      if (e.key === 'F5') {
         e.preventDefault();
         openDir(currentPath);
         return;
       }
-      if (e.key === 'Escape') {
-        if (settingsOpen) {
-          e.preventDefault();
-          closeSettings();
-        } else if (inlineItem) {
-          e.preventDefault();
-          if (confirmLeave()) resetEditors();
-        } else if (aiProposal) {
-          e.preventDefault();
-          setAiProposal(null);
-        } else if (checked.size) {
-          e.preventDefault();
-          setChecked(new Set());
-        } else if (query) {
-          e.preventDefault();
-          setQuery('');
-        } else if (selectedItem && !inEditable) {
-          e.preventDefault();
-          selectRow(null);
-        }
+      if (e.altKey && e.key === 'ArrowUp') {
+        e.preventDefault();
+        if (currentPath !== root) openDir(parentPath(currentPath, root));
         return;
       }
-
-      if (!inEditable && !settingsOpen && currentPath && visibleItems.length > 0) {
-        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-          e.preventDefault();
-          const idx = selectedItem ? visibleItems.findIndex((i) => i.path === selectedItem.path) : -1;
-          const nextIdx =
-            e.key === 'ArrowDown'
-              ? idx < visibleItems.length - 1
-                ? idx + 1
-                : 0
-              : idx > 0
-              ? idx - 1
-              : visibleItems.length - 1;
-          selectRow(visibleItems[nextIdx]);
-        }
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        if (sidebarOpen && window.innerWidth <= 1020) closeMobileTree();
+        else if (inlineItem || aiProposal) {
+          if (await confirmLeave()) resetEditors();
+        } else if (checked.size) setChecked(new Set());
+        else if (query) changeQuery('');
+        else if (showInspector && window.innerWidth <= 740) toggleInspector();
+        else if (selectedItem && !inEditable) selectRow(null);
+        return;
+      }
+      if (inEditable || !navigationItems.length) return;
+      if (e.key === 'Enter' && selectedItem && !selectedItem.link &&
+        !target?.closest('button, input, [role=tab], [role=menu]')) {
+        e.preventDefault();
+        if (selectedItem.dir) openDir(selectedItem.path);
+        else openInInspector(selectedItem);
+      }
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        const idx = selectedItem ? navigationItems.findIndex(i => i.path === selectedItem.path) : -1;
+        const next = e.key === 'ArrowDown' ? (idx + 1) % navigationItems.length
+          : idx > 0 ? idx - 1 : navigationItems.length - 1;
+        await selectRow(navigationItems[next]);
+        if (target?.closest('button,input')) target.blur();
       }
     };
-
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [
-    checked,
-    batch,
-    working,
-    editable,
-    readingNotes,
-    settingsOpen,
-    currentPath,
-    prefs.inspectorOpen,
-    inlineItem,
-    inlineDraft,
-    inlineOriginal,
-    inlineDirty,
-    aiProposal,
-    activeTarget,
-    inspectorDraft,
-    inspectorOriginal,
-    inspectorDirty,
-    query,
-    selectedItem,
-    visibleItems,
-  ]);
+  });
 
-  const crumbs = useMemo(() => buildBreadcrumbs(root, currentPath), [root, currentPath]);
-  const showInspector = Boolean(currentPath) && prefs.inspectorOpen;
+  const entries = {
+    selection, items: visibleItems, notes, selectedPath: selectedItem?.path ?? null,
+    scrollRef, working, onSelect: selectRow, onOpenDir: (path: string) => openDir(path),
+    onEditInspector: openInInspector, onStartAi: startAiForItem,
+  };
+  const filtered = Boolean(query.trim()) || filter !== 'all';
+  const showState = Boolean(listError || loading || !visibleItems.length);
+  const example = workspace.example;
 
   return (
-    <div
-      style={{ '--sidebar-w': 'clamp(208px, 19vw, 238px)' } as React.CSSProperties}
-      className={cn(
-        'grid h-full bg-chrome transition-[grid-template-columns] duration-220 ease-[cubic-bezier(0.22,0.8,0.26,1)]',
-        sidebarOpen ? 'grid-cols-[var(--sidebar-w)_minmax(0,1fr)]' : 'grid-cols-[0px_minmax(0,1fr)]'
-      )}
-    >
-      <Sidebar
-        open={sidebarOpen}
-        root={root}
-        currentPath={currentPath}
-        selectedPath={selectedItem?.path ?? null}
-        lists={lists}
-        expanded={expanded}
-        treeLimits={treeLimits}
-        notes={notes}
-        isDark={isDark}
-        onCollapse={() => setSidebarOpen(false)}
-        onPickRoot={pickWorkspace}
-        onToggleExpand={toggleTreeExpand}
-        onOpenDir={(p) => openDir(p)}
-        onSelectFile={(item) => {
-          const parent = parentPath(item.path, root);
-          if (parent && parent !== currentPath) {
-            openDir(parent).then(() => openInInspector(item));
-          } else {
-            openInInspector(item);
-          }
-        }}
-        onExpandMore={(p) => setTreeLimits((prev) => ({ ...prev, [p]: (prev[p] || 120) + 120 }))}
-        onOpenSettings={() => {
-          if (!confirmLeave()) return;
-          resetEditors();
-          aiAfterSettingsRef.current = null;
-          openSettings('models');
-        }}
-        onStartTour={startWalkthrough}
-        onToggleTheme={(event) => changeTheme(resolveDarkTheme(requestedTheme.current) ? 'light' : 'dark', event)}
-      />
-
-      <main className="flex min-h-0 min-w-0 flex-col bg-canvas">
-        <TitleBar
-          rightSlot={
-            currentPath ? (
-              <div className="flex items-center gap-1">
-                <Button
-                  variant="icon"
-                  size="sm"
-                  title="打开其他工作目录"
-                  aria-label="打开其他工作目录"
-                  onClick={pickWorkspace}
-                >
-                  <FolderOpen size={15} />
-                </Button>
-                <Button
-                  variant="icon"
-                  size="sm"
-                  title="刷新目录 (F5)"
-                  aria-label="刷新目录"
-                  onClick={() => openDir(currentPath)}
-                >
-                  <ArrowClockwise size={15} />
-                </Button>
-                <span className="mx-1 h-[15px] w-px flex-none bg-border-subtle" />
-                <motion.button
-                  type="button"
-                  whileTap={{ scale: 0.96 }}
-                  transition={SPRING_SNAPPY}
-                  title={showInspector ? '收起详情栏 (Ctrl+I)' : '展开详情栏 (Ctrl+I)'}
-                  aria-label={showInspector ? '收起详情栏' : '展开详情栏'}
-                  aria-pressed={showInspector}
-                  onClick={() => updatePrefs({ inspectorOpen: !prefs.inspectorOpen })}
-                  className={cn(
-                    'inline-flex h-7 items-center gap-1.5 rounded-[8px] border px-2.5 text-[12px] font-medium transition-colors duration-150',
-                    showInspector
-                      ? 'border-accent-border bg-accent-soft text-accent-text'
-                      : 'border-transparent text-ink-secondary hover:bg-hover hover:text-ink'
-                  )}
-                >
-                  <Info size={15} weight={showInspector ? 'duotone' : 'regular'} />
-                  <span>详情</span>
-                </motion.button>
-              </div>
-            ) : undefined
-          }
-        >
-          {!sidebarOpen && (
-            <>
-              <Button
-                variant="icon"
-                size="sm"
-                title="展开侧栏 (Ctrl+\)"
-                aria-label="展开侧栏"
-                onClick={() => setSidebarOpen(true)}
-              >
-                <SidebarSimple size={16} />
-              </Button>
-              <div className="inline-flex items-center gap-1.5 px-1 font-display text-[13.5px] font-semibold tracking-[-0.02em] text-ink">
-                <BrandMark size={17} />
-                <span>Folio</span>
-              </div>
-              <span className="mx-1 h-[15px] w-px flex-none bg-border-subtle" />
-            </>
-          )}
-
-          {currentPath ? (
-            <>
-              <Button
-                variant="icon"
-                size="sm"
-                title="返回上一级目录"
-                aria-label="返回上一级目录"
-                disabled={currentPath === root}
-                onClick={() => openDir(parentPath(currentPath, root))}
-              >
-                <ArrowLeft size={14} />
-              </Button>
-
-              <nav
-                className="flex min-w-0 items-center gap-0.5 overflow-hidden whitespace-nowrap"
-                aria-label="目录路径"
-                title={currentPath}
-              >
-                {crumbs.map((crumb, idx) => (
-                  <React.Fragment key={crumb.path}>
-                    {idx > 0 && <CaretRight size={10} className="flex-none text-ink-faint" aria-hidden="true" />}
-                    <button
-                      type="button"
-                      aria-current={crumb.path === currentPath ? 'page' : undefined}
-                      title={crumb.path}
-                      onClick={() => openDir(crumb.path)}
-                      className={cn(
-                        'min-w-0 max-w-[180px] truncate rounded-[6px] px-2 py-1 text-[12.5px] transition-colors hover:bg-hover hover:text-ink',
-                        crumb.path === currentPath ? 'font-semibold text-ink' : 'text-ink-muted'
-                      )}
-                    >
-                      {crumb.name}
-                    </button>
-                  </React.Fragment>
-                ))}
-              </nav>
-            </>
-          ) : (
-            <span className="pl-1 text-[12px] text-ink-muted">本地目录备注工作台</span>
-          )}
-        </TitleBar>
-
-        {!currentPath ? (
-          <div className="flex min-h-0 flex-1 flex-col overflow-auto">
-            <Welcome
-              recentRoots={prefs.recentRoots}
-              onOpen={pickWorkspace}
-              onOpenRecent={openRecentWorkspace}
-              onTour={startWalkthrough}
+    <div className={cn('folio-app', sidebarOpen && 'tree-expanded', showInspector && 'has-inspector')}>
+      {!inWorkspace ? (
+        <Welcome
+          intro={intro}
+          isDark={isDark}
+          recentRoots={prefs.recentRoots}
+          onOpen={pickWorkspace}
+          onBegin={() => transitionStartScreen(begin)}
+          onExample={() => openDir(exampleRoot, true, false, createExample())}
+          onReplay={() => transitionStartScreen(() => setIntro(true))}
+          onOpenRecent={openRecentWorkspace}
+          onForget={path => updatePrefs({ recentRoots: prefs.recentRoots.filter(p => p !== path) })}
+          onTour={startWalkthrough}
+          onSettings={() => openSettings()}
+          onToggleTheme={toggleTheme}
+        />
+      ) : (
+        <>
+          <WorkspaceTitle
+            crumbs={crumbs}
+            sidebar={sidebarOpen}
+            inspector={showInspector}
+            query={query}
+            searchRef={searchRef}
+            onQueryChange={changeQuery}
+            onToggleSidebar={() => setSidebarOpen(open => !open)}
+            onToggleInspector={toggleInspector}
+            onOpenDir={path => openDir(path)}
+            onRefresh={() => openDir(currentPath)}
+            onHome={goHome}
+            onClose={requestClose}
+          />
+          <div className="workspace-layout">
+            {sidebarOpen && <div className="tree-mask" aria-hidden="true" onClick={closeMobileTree} />}
+            <Sidebar
+              open={sidebarOpen}
+              root={root}
+              currentPath={currentPath}
+              selectedPath={selectedItem?.path ?? null}
+              lists={lists}
+              expanded={expanded}
+              treeLimits={treeLimits}
+              notes={notes}
+              isDark={isDark}
+              example={example}
+              onHome={goHome}
+              onPickRoot={pickWorkspace}
+              onToggleExpand={toggleTreeExpand}
+              onOpenDir={p => openDir(p)}
+              onSelectFile={editTreeFile}
+              onExpandMore={p => setTreeLimits(prev => ({ ...prev, [p]: (prev[p] || 120) + 120 }))}
+              onOpenSettings={() => openSettings()}
+              onStartTour={startWalkthrough}
+              onToggleTheme={toggleTheme}
             />
-          </div>
-        ) : (
-          <div className="relative flex min-h-0 min-w-0 flex-1">
-            <div className="workspace-column flex min-h-0 min-w-0 flex-1 flex-col">
+            <main className="workspace-column">
               <FolderHeader
                 directory={directory!}
                 loading={loading}
+                example={example}
                 folderCount={stats.folders}
                 fileCount={stats.files}
                 notedCount={stats.noted}
                 totalCount={stats.all}
-                directoryNote={notes[currentPath]}
+                directoryNote={listError || (readError && notes[currentPath] === undefined) ? null : notes[currentPath]}
                 working={working}
                 editing={folderEditing}
-                onEditingChange={(next) => {
+                onEditingChange={async next => {
                   if (next) {
-                    if (!confirmLeave()) return;
+                    if (!await confirmLeave()) return;
                     resetEditors();
                   }
                   setFolderEditing(next);
@@ -927,202 +962,146 @@ export function App({ boot }: { boot: BootPayload }) {
                 onSaveFolderNote={(val, orig) => saveNoteForItem(directory!, val, orig)}
                 onStartFolderAi={() => directory && startAiForItem(directory)}
                 onOpenFolderInInspector={() => directory && openInInspector(directory)}
-                onLocateFolder={() => rpc('locate', { path: currentPath }).catch(showError)}
+                onLocateFolder={() => locate(currentPath)}
                 onError={showError}
                 onInlineDirtyChange={setFolderInlineDirty}
+                onConfirmCancel={() => discard.ask()}
               />
-
               <WorkspaceToolbar
                 filter={filter}
                 sort={sort}
                 view={prefs.view}
-                query={query}
                 counts={{ all: stats.all, noted: stats.noted, pending: stats.pending }}
-                searchRef={searchRef}
-                onFilterChange={(next) => {
-                  if (!confirmLeave()) return;
-                  resetEditors();
-                  setChecked(new Set());
-                  setFilter(next);
-                  setSelectedItem(null);
-                  if (scrollRef.current) scrollRef.current.scrollTop = 0;
-                }}
+                onFilterChange={next => changeFilter(next)}
                 onSortChange={setSort}
-                onViewChange={(view) => updatePrefs({ view })}
-                onQueryChange={(next) => {
-                  if (inlineItem && !confirmLeave()) return;
-                  if (inlineItem) resetEditors();
-                  setChecked(new Set());
-                  setQuery(next);
-                  if (scrollRef.current) scrollRef.current.scrollTop = 0;
-                }}
+                onViewChange={changeView}
               />
-
-              <BatchSelection
-                count={selected.length}
-                total={editable.length}
-                reading={readingNotes}
-                noted={selected.filter(item => notes[item.path]).length}
-                list={prefs.view === 'list'}
-                disabled={working || isDirty}
-                onToggleAll={toggleAll}
-                onCancel={() => setChecked(new Set())}
-                onStart={startBatch}
-              />
-              {prefs.view === 'list' ? (
-                <FileList
-                  selection={selection}
-                  items={visibleItems}
-                  notes={notes}
-                  selectedPath={selectedItem?.path ?? null}
-                  inlineItem={inlineItem}
-                  inlineDraft={inlineDraft}
-                  working={working}
-                  loading={loading}
-                  hasFilterOrQuery={Boolean(query.trim()) || filter !== 'all'}
-                  density={prefs.density}
-                  inspectorOpen={showInspector}
-                  scrollRef={scrollRef}
-                  onSelect={(item) => selectRow(item)}
-                  onOpenDir={(p) => openDir(p)}
-                  onEditInspector={(item) => openInInspector(item)}
-                  onStartInline={(item) => startInlineRowEdit(item)}
-                  onInlineChange={setInlineDraft}
-                  onInlineSave={() => {
-                    if (inlineItem) saveNoteForItem(inlineItem, inlineDraft, inlineOriginal);
-                  }}
-                  onInlineCancel={() => {
-                    if (confirmLeave()) resetEditors();
-                  }}
-                  onStartAi={(item) => startAiForItem(item)}
-                  onResetFilters={() => {
-                    setFilter('all');
-                    setQuery('');
-                  }}
+              {readError && (
+                <div className="read-error" role="alert">
+                  <span>部分备注读取失败。{readError}</span>
+                  <Button size="xs" onClick={() => openDir(currentPath)}>重试</Button>
+                </div>
+              )}
+              {showState ? (
+                <FolderState
+                  loading={loading || (readingNotes && filtered)}
+                  error={listError}
+                  filtered={filtered}
+                  query={query}
+                  filter={filter}
+                  example={example}
+                  onLocate={() => locate(currentPath)}
+                  onReset={() => changeFilter('all', true)}
+                  onRetry={() => openDir(currentPath)}
+                  onPick={pickWorkspace}
                 />
               ) : (
-                <FileCards
-                  selection={selection}
-                  items={visibleItems}
-                  notes={notes}
-                  selectedPath={selectedItem?.path ?? null}
-                  working={working}
-                  loading={loading}
-                  hasFilterOrQuery={Boolean(query.trim()) || filter !== 'all'}
-                  scrollRef={scrollRef}
-                  onSelect={(item) => selectRow(item)}
-                  onOpenDir={(p) => openDir(p)}
-                  onEditInspector={(item) => openInInspector(item)}
-                  onStartAi={(item) => startAiForItem(item)}
-                  onResetFilters={() => {
-                    setFilter('all');
-                    setQuery('');
-                  }}
-                />
+                <>
+                  <BatchSelection
+                    count={selected.length}
+                    total={editable.length}
+                    reading={readingNotes}
+                    noted={selected.filter(item => notes[item.path]).length}
+                    list={prefs.view === 'list'}
+                    disabled={working || isDirty}
+                    onToggleAll={toggleAll}
+                    onCancel={() => setChecked(new Set())}
+                    onStart={startBatch}
+                  />
+                  {prefs.view === 'list' ? (
+                    <FileList
+                      {...entries}
+                      inlineItem={inlineItem}
+                      inlineDraft={inlineDraft}
+                      density={prefs.density}
+                      inspectorOpen={showInspector}
+                      onStartInline={startInlineRowEdit}
+                      onInlineChange={setInlineDraft}
+                      onInlineSave={() => {
+                        if (inlineItem) saveNoteForItem(inlineItem, inlineDraft, inlineOriginal);
+                      }}
+                      onInlineCancel={async () => {
+                        if (await confirmLeave()) resetEditors();
+                      }}
+                    />
+                  ) : <FileCards {...entries} />}
+                </>
               )}
-
-              <footer className="flex h-9 flex-none items-center justify-between gap-3 border-t border-hairline bg-canvas px-[clamp(18px,2.6vw,28px)] text-[11.5px] text-ink-muted">
-                <div className="flex min-w-0 items-center gap-2.5">
-                  <span className="truncate">
-                    {inlineItem
-                      ? `正在行内编辑「${inlineItem.name}」`
-                      : selectedItem
-                      ? `已选择 ${selectedItem.name}`
-                      : `共显示 ${visibleItems.length} 项`}
-                  </span>
-                </div>
-
-                <div className="flex flex-none items-center gap-2.5">
-                  <span className="cq-footer-hint whitespace-nowrap text-ink-faint">↑↓ 切换 · Enter 打开</span>
-                  <button
-                    type="button"
-                    onClick={() => rpc('locate', { path: activeTarget?.path || currentPath }).catch(showError)}
-                    className="inline-flex items-center gap-1 whitespace-nowrap rounded-[6px] px-2 py-0.5 text-ink-secondary transition-colors hover:bg-hover hover:text-ink"
-                  >
-                    <span>在资源管理器中显示</span>
-                    <ArrowUpRight size={13} />
+              <footer className="workspace-footer">
+                <span className="truncate">
+                  {inlineItem ? '正在编辑 ' + inlineItem.name : selectedItem ? '已选择 ' + selectedItem.name
+                    : loading ? '读取中…' : filtered ? '找到 ' + visibleItems.length + ' 项' : '共 ' + stats.all + ' 项'}
+                </span>
+                <button type="button" className="footer-help" title="查看快捷键" onClick={() => openSettings('help')}>
+                  <Keyboard size={16} /> ↑↓ 切换　Enter 打开
+                </button>
+                {example ? (
+                  <button type="button" onClick={goHome}><X size={14} /> 退出示例</button>
+                ) : (
+                  <button type="button" onClick={() => locate(activeTarget?.path || currentPath)}>
+                    在资源管理器中显示 <ArrowSquareOut size={15} />
                   </button>
-                </div>
+                )}
               </footer>
-            </div>
-
-            <AnimatePresence>
-              {showInspector && (
-                <React.Fragment key="inspector-wrap">
-                  <motion.div
-                    aria-hidden="true"
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: 1 }}
-                    exit={{ opacity: 0 }}
-                    transition={{ duration: 0.16 }}
-                    onClick={() => {
-                      if (confirmLeave()) {
-                        resetEditors();
-                        updatePrefs({ inspectorOpen: false });
-                      }
-                    }}
-                    className="hidden max-[1020px]:block max-[1020px]:absolute max-[1020px]:inset-0 max-[1020px]:z-[18] max-[1020px]:bg-[var(--scrim)] max-[1020px]:backdrop-blur-[1px]"
-                  />
-                  <Inspector
-                    target={activeTarget}
-                    isCurrentFolder={activeTarget?.path === currentPath}
-                    savedNote={activeSavedNote}
-                    draft={inspectorDraft}
-                    dirty={inspectorDirty}
-                    working={working || folderEditing || !!inlineItem}
-                    aiGenerating={Boolean(aiGeneratingPath && aiGeneratingPath === activeTarget?.path)}
-                    aiProposal={
-                      aiProposal && activeTarget && aiProposal.path === activeTarget.path ? aiProposal : null
-                    }
-                    error={inspectorError}
-                    focusNonce={inspectorFocusNonce}
-                    onDraftChange={setInspectorDraft}
-                    onProposalChange={(next) =>
-                      setAiProposal((prev) => (prev ? { ...prev, text: next } : null))
-                    }
-                    onSave={() => {
-                      if (activeTarget) saveNoteForItem(activeTarget, inspectorDraft, inspectorOriginal);
-                    }}
-                    onRevert={() => {
-                      setInspectorDraft(inspectorOriginal);
-                      setInspectorError('');
-                    }}
-                    onClearNote={() => {
-                      if (activeTarget) saveNoteForItem(activeTarget, '', inspectorOriginal);
-                    }}
-                    onStartAi={() => {
-                      if (activeTarget) startAiForItem(activeTarget);
-                    }}
-                    onCancelAi={() => {
-                      rpc('cancel').catch(() => {});
-                    }}
-                    onAcceptProposal={() => {
-                      if (activeTarget && aiProposal) {
-                        saveNoteForItem(activeTarget, aiProposal.text, inspectorOriginal, true);
-                      }
-                    }}
-                    onDiscardProposal={() => {
-                      setAiProposal(null);
-                      setInspectorError('');
-                    }}
-                    onOpenFolder={(p) => openDir(p)}
-                    onLocate={(p) => rpc('locate', { path: p }).catch(showError)}
-                    onClose={() => {
-                      if (confirmLeave()) {
-                        resetEditors();
-                        updatePrefs({ inspectorOpen: false });
-                      }
-                    }}
-                  />
-                </React.Fragment>
-              )}
-            </AnimatePresence>
+            </main>
+            {showInspector && (
+              <div className="inspector-mask" onClick={toggleInspector} aria-hidden="true" />
+            )}
+            {showInspector && (
+              <Inspector
+                target={activeTarget}
+                example={example}
+                isCurrentFolder={activeTarget?.path === currentPath}
+                savedNote={listError || (readError && activeSavedNote === undefined) ? null : activeSavedNote}
+                draft={inspectorDraft}
+                dirty={inspectorDirty}
+                working={working || folderEditing || !!inlineItem}
+                aiGenerating={Boolean(aiGeneratingPath && aiGeneratingPath === activeTarget?.path)}
+                aiProposal={
+                  aiProposal && activeTarget && aiProposal.path === activeTarget.path ? aiProposal : null
+                }
+                error={inspectorError}
+                focusNonce={inspectorFocusNonce}
+                onDraftChange={setInspectorDraft}
+                onProposalChange={(next) =>
+                  setAiProposal((prev) => (prev ? { ...prev, text: next } : null))
+                }
+                onSave={() => {
+                  if (activeTarget) saveNoteForItem(activeTarget, inspectorDraft, inspectorOriginal);
+                }}
+                onRevert={() => {
+                  setInspectorDraft(inspectorOriginal);
+                  setInspectorError('');
+                }}
+                onClearNote={() => {
+                  if (activeTarget) saveNoteForItem(activeTarget, '', inspectorOriginal);
+                }}
+                onStartAi={() => {
+                  if (activeTarget) startAiForItem(activeTarget);
+                }}
+                onCancelAi={workspace.cancel}
+                onAcceptProposal={() => {
+                  if (activeTarget && aiProposal?.text.trim()) {
+                    saveNoteForItem(activeTarget, aiProposal.text, inspectorOriginal, true);
+                  }
+                }}
+                onDiscardProposal={async () => {
+                  if (aiProposal && aiProposal.text !== aiProposal.generated &&
+                    !await discard.ask('候选备注已被修改。放弃后，这些修改会丢失。')) return;
+                  setAiProposal(null);
+                  setInspectorError('');
+                }}
+                onOpenFolder={(p) => openDir(p)}
+                onLocate={locate}
+                onClose={toggleInspector}
+              />
+            )}
           </div>
-        )}
-      </main>
-
+        </>
+      )}
+      {discard.prompt}
       {batch && (
-        <BatchDialog batch={batch} onSave={persistNote} onDirty={setBatchDirty} onClose={done => {
+        <BatchDialog batch={batch} workspace={workspace} onSave={persistNote} onDirty={setBatchDirty} onClose={done => {
           setBatch(null);
           setBatchDirty(false);
           if (done) setChecked(new Set());
@@ -1136,6 +1115,10 @@ export function App({ boot }: { boot: BootPayload }) {
         undo={undo}
         working={working}
         onUndo={undoAiSave}
+        onDismiss={() => {
+          setUndo(null);
+          setToast({ text: '', isError: false });
+        }}
       />
 
       <dialog
@@ -1143,12 +1126,12 @@ export function App({ boot }: { boot: BootPayload }) {
         aria-labelledby="settings-heading"
         onCancel={(e) => {
           e.preventDefault();
-          closeSettings();
+          requestCloseSettings();
         }}
         onClick={(e) => {
-          if (e.target === settingsDialogRef.current) closeSettings();
+          if (e.target === settingsDialogRef.current) requestCloseSettings();
         }}
-        className="folio-dialog m-auto h-[min(680px,90vh)] w-[min(744px,92vw)] overflow-hidden rounded-[18px] border border-border-subtle bg-canvas p-0 text-ink shadow-lg"
+        className="folio-dialog settings-dialog"
       >
         {settingsOpen && (
           <SettingsDialog
@@ -1157,7 +1140,18 @@ export function App({ boot }: { boot: BootPayload }) {
             onNavigate={setSettingsPage}
             onChangeTheme={changeTheme}
             onUpdatePrefs={updatePrefs}
-            onClose={closeSettings}
+            onClose={requestCloseSettings}
+            onModelDirty={setModelDirty}
+            onReplay={async () => {
+              if (!await confirmLeave()) return;
+              if (!await requestCloseSettings()) return;
+              resetEditors();
+              setIntro(true);
+            }}
+            onTour={async () => {
+              if (!await requestCloseSettings()) return;
+              requestAnimationFrame(startWalkthrough);
+            }}
             onSaveModels={async (profiles) => {
               if (batchAfterSettingsRef.current && profiles.ready) {
                 setUndo(null);
@@ -1168,7 +1162,7 @@ export function App({ boot }: { boot: BootPayload }) {
               const pending = aiAfterSettingsRef.current;
               if (!pending || !profiles.ready) return;
               aiAfterSettingsRef.current = null;
-              setSettingsOpen(false);
+              closeSettings();
               await runAiGeneration(pending);
             }}
           />

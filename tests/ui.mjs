@@ -147,6 +147,10 @@ try {
   assert.equal((await read())[1], '最新备注');
   await editor.fill('未保存的旧草稿');
   await click('关闭详情栏');
+  await click('继续编辑');
+  assert.equal(await editor.inputValue(), '未保存的旧草稿');
+  await click('关闭详情栏');
+  await click('放弃修改');
   await click('展开详情栏');
   assert.equal(await editor.inputValue(), '最新备注');
   await click('为当前目录补充一句用途说明…');

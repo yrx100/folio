@@ -2,14 +2,25 @@ import React, { useEffect, useState } from 'react';
 import { CopySimple, Minus, Square, X } from '@phosphor-icons/react';
 import { onHostEvent, rpc } from '@/bridge';
 import { cn } from '@/lib/utils';
+import { BrandMark } from './BrandMark';
 
 interface TitleBarProps {
   children?: React.ReactNode;
   rightSlot?: React.ReactNode;
   quick?: boolean;
+  onClose?: () => void;
 }
 
-export function TitleBar({ children, rightSlot, quick = false }: TitleBarProps) {
+export function Wordmark({ compact = false }: { compact?: boolean }) {
+  return (
+    <span className={cn('wordmark', compact && 'compact')}>
+      <BrandMark size={compact ? 25 : 31} />
+      <span>Folio</span>
+    </span>
+  );
+}
+
+export function TitleBar({ children, rightSlot, quick = false, onClose }: TitleBarProps) {
   const [maximized, setMaximized] = useState(false);
 
   useEffect(() => {
@@ -21,46 +32,24 @@ export function TitleBar({ children, rightSlot, quick = false }: TitleBarProps) 
   }, []);
 
   const resizeLabel = maximized ? '还原窗口' : '最大化窗口';
-
   return (
-    <header
-      className={cn(
-        'app-drag flex flex-none items-center border-b border-hairline pl-3 select-none',
-        quick ? 'h-10 bg-chrome' : 'h-11 bg-canvas/95 backdrop-blur-sm'
-      )}
-    >
-      <div className="app-no-drag flex min-w-0 max-w-[68%] flex-initial items-center gap-1">{children}</div>
-      <div className="min-w-6 flex-1 self-stretch" aria-hidden="true" />
-      {rightSlot && <div className="app-no-drag mr-1.5 flex flex-none items-center gap-1">{rightSlot}</div>}
-      <div className="app-no-drag flex flex-none self-stretch">
-        <button
-          type="button"
-          title="最小化窗口"
-          aria-label="最小化窗口"
-          onClick={() => rpc('window', { value: 'minimize' })}
-          className="grid w-11 place-items-center text-ink-secondary transition-colors duration-150 hover:bg-hover hover:text-ink focus-visible:-outline-offset-3"
-        >
-          <Minus size={13} />
+    <header className={cn('app-drag titlebar', quick && 'quick-titlebar')}>
+      <div className="titlebar-leading">{children}</div>
+      <div className="titlebar-drag" aria-hidden="true" />
+      {rightSlot && <div className="app-no-drag titlebar-tools">{rightSlot}</div>}
+      <div className="app-no-drag window-controls">
+        <button type="button" title="最小化窗口" aria-label="最小化窗口"
+          onClick={() => rpc('window', { value: 'minimize' }).catch(() => {})}>
+          <Minus size={14} />
         </button>
         {!quick && (
-          <button
-            type="button"
-            title={resizeLabel}
-            aria-label={resizeLabel}
-            onClick={() => rpc('window', { value: 'maximize' })}
-            className="grid w-11 place-items-center text-ink-secondary transition-colors duration-150 hover:bg-hover hover:text-ink focus-visible:-outline-offset-3"
-          >
-            {maximized ? <CopySimple size={12} /> : <Square size={11} />}
+          <button type="button" title={resizeLabel} aria-label={resizeLabel}
+            onClick={() => rpc('window', { value: 'maximize' }).catch(() => {})}>
+            {maximized ? <CopySimple size={14} /> : <Square size={12} />}
           </button>
         )}
-        <button
-          type="button"
-          title="关闭窗口"
-          aria-label="关闭窗口"
-          onClick={() => rpc('close')}
-          className="grid w-11 place-items-center text-ink-secondary transition-colors duration-150 hover:bg-status-danger hover:text-white focus-visible:-outline-offset-3"
-        >
-          <X size={13} />
+        <button type="button" title="关闭窗口" aria-label="关闭窗口" onClick={onClose ?? (() => rpc('close').catch(() => {}))}>
+          <X size={15} />
         </button>
       </div>
     </header>

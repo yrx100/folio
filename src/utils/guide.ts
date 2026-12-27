@@ -4,16 +4,6 @@ import 'driver.js/dist/driver.css';
 import { rpc } from '@/bridge';
 import type { ExplorerMenu } from '@/types';
 
-const FIRST_RUN_KEY = 'folio.first-run.v1';
-
-export function hasSeenGuide(): boolean {
-  try {
-    return localStorage.getItem(FIRST_RUN_KEY) === '1';
-  } catch {
-    return false;
-  }
-}
-
 function renderExplorerMenuSetup({ description, nextButton }: PopoverDOM) {
   const controls = document.createElement('div');
   controls.className = 'folio-guide-menu-setup';
@@ -54,59 +44,77 @@ function renderExplorerMenuSetup({ description, nextButton }: PopoverDOM) {
   rpc<ExplorerMenu>('menu').then(showStatus, showError);
 }
 
-export function showGuide(hasFolder: boolean, onOpen: () => void) {
-  const steps: DriveStep[] = [
+export function showGuide(hasFolder: boolean, onOpen: () => void, example = false) {
+  const steps: DriveStep[] = hasFolder ? [
     {
-      element: hasFolder ? '[data-tour="switch"]' : '[data-tour="open"]',
+      element: '[data-tour="switch"]',
       popover: {
-        title: '打开本地工作区',
-        description: '选择任意本地目录，左侧目录树会完整呈现层级结构并支持快速切换。',
+        title: '切换工作目录',
+        description: '这里可以打开另一个文件夹，也可以按 Ctrl + O 选择目录。',
       },
     },
     {
-      element: hasFolder ? '[data-tour="folder-note"]' : '[data-tour="example"]',
+      element: '[data-tour="folder-note"]',
       popover: {
-        title: '为目录和文件写备注',
-        description: '顶部可编辑当前目录的备注。选中项目后在详情栏编写，勾选多项可批量生成或清空备注。',
+        title: '写下当前目录的用途',
+        description: '单击这行文字就能编辑当前目录的备注。选中文件或子文件夹后，可以在详情栏写备注。',
       },
     },
     {
-      element: '[data-tour="settings"]',
+      element: '[data-tour="search"]',
       popover: {
-        title: '模型与外观设置',
-        description: '在模型设置里配置 DeepSeek 或兼容接口、编辑或还原提示词。外观偏好可调整强调色和列表密度。',
+        title: '记得一句话，就能找到文件',
+        description: '按 Ctrl + F 搜索当前目录下的名称和备注。按 Esc 清除搜索。',
       },
     },
     {
-      element: '[data-tour="theme"]',
+      element: '[data-tour="filters"]',
       popover: {
-        title: '切换浅色与夜间模式',
-        description: '侧栏底部的月亮或太阳按钮可快速切换主题。切到浅色时，浅色从点击处展开，切到深色时则收回。也可以在「设置 → 外观偏好」中选择跟随 Windows。',
+        title: '找出还没写备注的项目',
+        description: '切到「待补充」就能集中处理空白备注。勾选多个项目后，可以批量拟稿或清空。' +
+          (example ? '示例模式只演示操作，不会请求模型。' : '拟稿需确认后才会写入。'),
+      },
+    },
+  ] : [
+    {
+      element: '[data-tour="open"]',
+      popover: {
+        title: '打开本地文件夹',
+        description: '选一个常用的文件夹，试着为里面的文件或子目录写一句备注。用 Ctrl + O 也能打开。',
       },
     },
     {
+      element: '[data-tour="example"]',
       popover: {
-        title: '开启资源管理器右键菜单',
-        description: '可以在这里开启，也可以在「设置 → 资源管理器」中切换「右键快捷修改备注」。',
-        onPopoverRender: renderExplorerMenuSetup,
-      },
-    },
-    {
-      popover: {
-        title: '用右键菜单修改备注',
-        description: '右键文件、文件夹或目录空白处，选择「Folio · 修改备注」。Windows 11 一级菜单缺失时，可在「设置 → 资源管理器」点击「修复一级菜单」。',
+        title: '先用示例练习',
+        description: '不想动自己的文件？在「山野手记」里试试搜索、编辑和批量拟稿。退出后，示例会恢复原样。',
       },
     },
   ];
+
+  steps.push({
+    element: '[data-tour="settings"]',
+    popover: {
+      title: '按习惯调整工作区',
+      description: '在设置中切换主题和列表密度、配置 AI 服务或查看键盘快捷键。旁边的明暗按钮可以随时切换日夜模式。',
+    },
+  });
+  if (!example) steps.push({
+    popover: {
+      title: '右键直接写备注',
+      description: '在资源管理器里右键单击文件、文件夹或空白处，选择「Folio · 修改备注」。也可以稍后在设置中开启。',
+      onPopoverRender: renderExplorerMenuSetup,
+    },
+  });
 
   const isDark = document.documentElement.dataset.theme === 'dark';
   const guide = driver({
     steps,
     animate: !matchMedia('(prefers-reduced-motion: reduce)').matches,
-    overlayColor: isDark ? '#0A0A0A' : '#171717',
+    overlayColor: isDark ? '#070b15' : '#12213e',
     overlayOpacity: isDark ? 0.62 : 0.38,
     stagePadding: 6,
-    stageRadius: 10,
+    stageRadius: 12,
     disableActiveInteraction: true,
     allowClose: true,
     showProgress: true,
@@ -119,11 +127,6 @@ export function showGuide(hasFolder: boolean, onOpen: () => void) {
     onDoneClick: () => {
       guide.destroy();
       if (!hasFolder) onOpen();
-    },
-    onDestroyed: () => {
-      try {
-        localStorage.setItem(FIRST_RUN_KEY, '1');
-      } catch {}
     },
   });
 

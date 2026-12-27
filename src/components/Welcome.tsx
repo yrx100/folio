@@ -1,149 +1,159 @@
-import React from 'react';
-import { motion } from 'motion/react';
+import { useState } from 'react';
 import {
-  ArrowRight,
-  ClockCounterClockwise,
-  Columns,
-  FilePdf,
-  FileText,
-  FolderOpen,
-  FolderSimple,
-  Sparkle,
+  ArrowClockwise, ArrowRight, ClockCounterClockwise, FolderOpen, GearSix, Moon,
+  Play, PlayCircle, Question, Sun, X,
 } from '@phosphor-icons/react';
-import { driveBadge, leafName } from '@/utils/paths';
-import { SPRING_GENTLE, SPRING_SNAPPY } from '@/lib/utils';
-import { BrandMark } from './BrandMark';
+import { useReducedMotion } from '@/utils/motion';
+import { leafName } from '@/utils/paths';
+import { cn } from '@/lib/utils';
 import { Button } from './ui/button';
+import { TitleBar, Wordmark } from './TitleBar';
+import { PaperFlight } from './PaperFlight';
+import alpineFolder from '@/assets/alpine-folder.webp';
+import folder from '@/assets/folio.webp';
+import valley from '@/assets/valley.webp';
 
-interface WelcomeProps {
-  recentRoots: string[];
-  onOpen: () => void;
-  onOpenRecent: (path: string) => void;
-  onTour: () => void;
+function NightSky() {
+  return (
+    <svg className="night-sky" width="100%" height="100%" viewBox="0 0 1400 800" preserveAspectRatio="xMidYMid slice">
+      <g fill="#b5cdfc" opacity=".54">
+        {[[72, 235], [111, 179], [175, 130], [217, 192], [298, 156], [325, 240], [401, 182],
+          [417, 110], [551, 178], [614, 138], [709, 78], [807, 126], [861, 85], [954, 151],
+          [1037, 107], [1130, 147], [1281, 187], [1190, 266], [1081, 242], [1356, 219], [1308, 294],
+          [1262, 351], [1042, 362], [1290, 457], [1201, 480], [104, 512], [280, 578], [75, 408],
+          [467, 589], [538, 639], [726, 682], [843, 591], [911, 640], [995, 600]].map(([x, y], i) =>
+          <circle cx={x} cy={y} r={i % 3 === 0 ? 1.65 : 1} key={x} />)}
+      </g>
+      <g fill="#ffedbe">
+        {[[236, 146], [469, 214], [919, 102], [1258, 279], [1153, 390], [365, 605]].map(([x, y]) =>
+          <path key={x} transform={'translate(' + x + ' ' + y + ')'} d="M0-6Q.7-.6 4.5 0Q.7.6 0 6Q-.7.6-4.5 0Q-.7-.6 0-6" />)}
+      </g>
+      <path className="crescent" fill="#ffedbe" d="M1137 180a25 25 0 1 0 28 31 27 27 0 0 1-28-31" />
+    </svg>
+  );
 }
 
-export function Welcome({ recentRoots, onOpen, onOpenRecent, onTour }: WelcomeProps) {
+interface WelcomeProps {
+  intro: boolean;
+  isDark: boolean;
+  recentRoots: string[];
+  onOpen: () => void;
+  onBegin: () => void;
+  onExample: () => void;
+  onReplay: () => void;
+  onOpenRecent: (path: string) => void;
+  onForget: (path: string) => void;
+  onTour: () => void;
+  onSettings: () => void;
+  onToggleTheme: (event: React.MouseEvent<HTMLButtonElement>) => void;
+}
+
+export function Welcome({
+  intro, isDark, recentRoots, onOpen, onBegin, onExample, onReplay, onOpenRecent,
+  onForget, onTour, onSettings, onToggleTheme,
+}: WelcomeProps) {
+  const [take, setTake] = useState(0);
+  const reduced = useReducedMotion();
+  const recent = recentRoots.length > 0;
+  const themeLabel = isDark ? '切换为浅色' : '切换为深色';
+  const actions = (
+    <div className="start-actions">
+      {intro ? (
+        <Button variant="primary" size="lg" onClick={onBegin}>
+          开始使用 <ArrowRight size={18} weight="bold" />
+        </Button>
+      ) : (
+        <Button variant="primary" size="lg" data-tour="open" title="打开文件夹 (Ctrl+O)" onClick={onOpen}>
+          <FolderOpen size={20} weight="duotone" /> 打开文件夹 <kbd>Ctrl O</kbd>
+        </Button>
+      )}
+      <Button variant="ghost" size="lg" data-tour="example" onClick={onExample}
+        title="在示例文件夹里试写备注，不会改动本地文件">
+        <PlayCircle size={20} /> 体验示例
+      </Button>
+    </div>
+  );
+
   return (
-    <section
-      aria-labelledby="welcome-title"
-      className="grid flex-1 place-items-center p-[clamp(24px,4vw,48px)]"
-    >
-      <div className="grid w-full max-w-[890px] grid-cols-1 items-center gap-[clamp(28px,4.5vw,56px)] min-[880px]:grid-cols-[minmax(0,1fr)_minmax(300px,424px)]">
-        <motion.div
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={SPRING_GENTLE}
-        >
-          <div className="mb-3.5 inline-flex items-center gap-2 font-mono text-[11px] font-semibold tracking-[0.1em] text-accent-text">
-            <BrandMark size={20} />
-            <span>WINDOWS ARCHIVAL NOTES</span>
-          </div>
-          <h1
-            id="welcome-title"
-            className="m-0 font-display text-[clamp(26px,3.2vw,34px)] font-semibold leading-[1.2] tracking-[-0.03em] text-ink"
-          >
-            为本地目录留存清晰脉络
-          </h1>
-          <p className="mb-6 mt-3 max-w-[400px] text-[13.5px] leading-[1.7] text-ink-secondary">
-            在一屏之内梳理文件夹层级、撰写说明与检索备注；文件夹备注自动同步至 Windows 资源管理器「备注」列。
-          </p>
-
-          <div className="flex flex-wrap items-center gap-2.5">
-            <Button variant="primary" size="lg" data-tour="open" onClick={onOpen}>
-              <FolderOpen size={17} aria-hidden="true" />
-              <span>打开文件夹</span>
-              <ArrowRight size={15} aria-hidden="true" />
+    <div className={cn('start-screen', intro ? 'intro-screen' : recent ? 'recent-screen' : 'empty-screen')}>
+      <div className="sky" aria-hidden="true">{isDark && <NightSky />}</div>
+      <TitleBar rightSlot={
+        <>
+          {intro ? !reduced && (
+            <Button variant="ghost" size="sm" aria-label="重播欢迎动画" onClick={() => setTake(n => n + 1)}>
+              <ArrowClockwise size={17} /> <span>重播动画</span>
             </Button>
-            <Button variant="ghost" size="lg" onClick={onTour}>
-              <span>快速上手引导</span>
-            </Button>
-          </div>
-
-          {recentRoots.length > 0 && (
-            <div className="mt-7 border-t border-hairline pt-4">
-              <div className="mb-2 flex items-center gap-1.5 text-[11.5px] font-semibold text-ink-muted">
-                <ClockCounterClockwise size={13} aria-hidden="true" />
-                <span>最近打开</span>
-              </div>
-              <div className="flex flex-col gap-1">
-                {recentRoots.slice(0, 4).map((dir) => (
-                  <motion.button
-                    key={dir}
-                    type="button"
-                    whileTap={{ scale: 0.99 }}
-                    transition={SPRING_SNAPPY}
-                    title={dir}
-                    onClick={() => onOpenRecent(dir)}
-                    className="flex w-full items-center gap-2.5 rounded-[9px] px-2.5 py-[7px] text-left transition-colors hover:bg-subtle"
-                  >
-                    <span className="rounded-[5px] bg-subtle px-1.5 py-[1px] font-mono text-[10.5px] font-semibold text-ink-muted">
-                      {driveBadge(dir)}
-                    </span>
-                    <span className="whitespace-nowrap font-semibold text-ink">{leafName(dir)}</span>
-                    <span className="min-w-0 flex-1 truncate text-[11.5px] text-ink-faint">{dir}</span>
-                  </motion.button>
-                ))}
-              </div>
-            </div>
+          ) : (
+            <>
+              <Button variant="ghost" size="sm" title="欢迎页" onClick={onReplay}>
+                <Play size={14} weight="fill" /> <span>欢迎页</span>
+              </Button>
+              <Button variant="icon" size="sm" title="快速上手 (F1)" aria-label="快速上手" onClick={onTour}>
+                <Question size={19} />
+              </Button>
+              <Button variant="icon" size="sm" data-tour="settings" title="设置 (Ctrl+,)" aria-label="设置" onClick={onSettings}>
+                <GearSix size={19} />
+              </Button>
+            </>
           )}
-        </motion.div>
+          <Button variant="icon" size="sm" data-tour="theme" title={themeLabel} aria-label={themeLabel} onClick={onToggleTheme}>
+            {isDark ? <Sun size={19} /> : <Moon size={18} />}
+          </Button>
+        </>
+      }>
+        <Wordmark />
+      </TitleBar>
 
-        <motion.figure
-          data-tour="example"
-          aria-label="Folio 标注界面预览"
-          initial={{ opacity: 0, y: 14, scale: 0.985 }}
-          animate={{ opacity: 1, y: 0, scale: 1 }}
-          transition={{ ...SPRING_GENTLE, delay: 0.06 }}
-          className="m-0 overflow-hidden rounded-[18px] border border-border-subtle bg-elevated shadow-md"
-        >
-          <div className="flex items-center justify-between gap-2 border-b border-hairline bg-subtle px-4 py-3">
-            <div className="flex min-w-0 items-center gap-2">
-              <FolderOpen size={15} weight="duotone" className="glyph-folder flex-none" />
-              <strong className="text-[13px] font-semibold text-ink">品牌手册</strong>
-              <span className="text-[11px] tabular-nums text-ink-muted">4 项 · 75% 已备注</span>
+      {intro ? (
+        <main className="intro-main" aria-labelledby="welcome-title">
+          <div className="intro-stage" key={take}>
+            <section className="intro-copy">
+              <h1 id="welcome-title">欢迎使用 <strong>Folio</strong></h1>
+              <p>文件名写不下的，留给备注。</p>
+              <p>记下文件和文件夹的用途，下次搜一句话就能找到。</p>
+              {actions}
+            </section>
+            <div className="intro-art" aria-hidden="true">
+              <PaperFlight />
+              <div className="folder-shadow" />
+              <img className="alpine-folder" alt="" src={alpineFolder} draggable={false} />
             </div>
-            <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-status-ok-bg px-2 py-0.5 text-[11px] font-semibold text-status-ok">
-              <Columns size={12} />
-              备注列同步
-            </span>
           </div>
-
-          <div className="flex items-baseline gap-2 border-b border-hairline bg-canvas px-4 py-2.5">
-            <span className="flex-none rounded-[5px] bg-subtle px-1.5 py-[1px] text-[10.5px] font-semibold text-ink-muted">
-              目录备注
-            </span>
-            <p className="m-0 text-[12px] leading-[1.5] text-ink-secondary">
-              品牌标识、设计规范与对外交付资料的整理根目录
-            </p>
+        </main>
+      ) : (
+        <main className="home-main" aria-labelledby="home-title">
+          <img alt="" className="valley" src={valley} draggable={false} />
+          <div className="home-content">
+            <section className="home-hero">
+              <img src={folder} alt="" draggable={false} />
+              <div>
+                <h1 id="home-title">{recent ? '欢迎回来' : '从一个文件夹开始'}</h1>
+                <p>{recent ? '打开本地文件夹，或从上次的地方继续。' : '为文件和文件夹添加备注，随时按名称或备注查找。'}</p>
+                {actions}
+              </div>
+            </section>
+            {recent && (
+              <section className="recent-section" aria-labelledby="recent-title">
+                <h2 id="recent-title"><ClockCounterClockwise size={17} />最近打开</h2>
+                <ul className="recent-list">
+                  {recentRoots.map(dir => (
+                    <li key={dir}>
+                      <button type="button" title={dir} onClick={() => onOpenRecent(dir)}>
+                        <img src={folder} alt="" draggable={false} />
+                        <span><strong>{leafName(dir)}</strong><small>{dir}</small></span>
+                      </button>
+                      <Button variant="icon" size="xs" title="从最近打开移除" aria-label={'从最近打开移除 ' + leafName(dir)}
+                        onClick={() => onForget(dir)}>
+                        <X size={14} />
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
           </div>
-
-          <ul className="m-0 list-none py-1.5">
-            <li className="flex items-center gap-2.5 px-4 py-2 text-[12px]">
-              <FolderSimple size={15} weight="duotone" className="glyph-folder flex-none" />
-              <span className="min-w-[82px] flex-none font-semibold text-ink">设计稿</span>
-              <span className="min-w-0 flex-1 truncate text-ink-secondary">标志源文件、标准色板与字体规范</span>
-            </li>
-            <li className="flex items-center gap-2.5 px-4 py-2 text-[12px]">
-              <FolderSimple size={15} weight="duotone" className="glyph-folder flex-none" />
-              <span className="min-w-[82px] flex-none font-semibold text-ink">交付清单</span>
-              <span className="min-w-0 flex-1 truncate text-ink-secondary">对外交付包版本记录与使用说明</span>
-            </li>
-            <li className="flex items-center gap-2.5 bg-accent-subtle px-4 py-2 text-[12px] shadow-[inset_2.5px_0_0_var(--accent)]">
-              <FilePdf size={15} weight="duotone" className="glyph-pdf flex-none" />
-              <span className="min-w-[82px] flex-none font-semibold text-ink">品牌手册.pdf</span>
-              <span className="min-w-0 flex-1 truncate text-ink-secondary">面向合作伙伴的 2026 版视觉指南</span>
-            </li>
-            <li className="flex items-center gap-2.5 px-4 py-2 text-[12px]">
-              <FileText size={15} weight="duotone" className="glyph-doc flex-none" />
-              <span className="min-w-[82px] flex-none font-semibold text-ink">README.md</span>
-              <span className="ml-auto inline-flex items-center gap-1 rounded-full bg-accent-soft px-2 py-0.5 text-[11px] font-semibold text-accent-text">
-                <Sparkle size={11} weight="fill" />
-                AI 拟稿 / 待补充
-              </span>
-            </li>
-          </ul>
-        </motion.figure>
-      </div>
-    </section>
+        </main>
+      )}
+    </div>
   );
 }

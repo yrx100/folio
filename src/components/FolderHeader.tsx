@@ -1,15 +1,15 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { motion } from 'motion/react';
 import { ArrowUpRight, Check, NotePencil, Sparkle, X } from '@phosphor-icons/react';
 import { EntryItem } from '@/types';
-import { cn, SPRING_GENTLE, SPRING_SNAPPY } from '@/lib/utils';
+import { cn } from '@/lib/utils';
 import { CommentColumnChip } from './CommentColumnChip';
-import { FileGlyph } from './FileGlyph';
+import folderArt from '@/assets/folio.webp';
 import { Button } from './ui/button';
 
 interface FolderHeaderProps {
   directory: EntryItem;
   loading: boolean;
+  example: boolean;
   folderCount: number;
   fileCount: number;
   notedCount: number;
@@ -24,11 +24,13 @@ interface FolderHeaderProps {
   onLocateFolder: () => void;
   onError: (err: Error) => void;
   onInlineDirtyChange: (dirty: boolean) => void;
+  onConfirmCancel: () => Promise<boolean>;
 }
 
 export function FolderHeader({
   directory,
   loading,
+  example,
   folderCount,
   fileCount,
   notedCount,
@@ -43,6 +45,7 @@ export function FolderHeader({
   onLocateFolder,
   onError,
   onInlineDirtyChange,
+  onConfirmCancel,
 }: FolderHeaderProps) {
   const [draft, setDraft] = useState('');
   const [original, setOriginal] = useState('');
@@ -59,18 +62,21 @@ export function FolderHeader({
     onInlineDirtyChange(editing && draft !== original);
   }, [editing, draft, original]);
 
+  useEffect(() => {
+    if (!editing) return;
+    inputRef.current?.focus();
+    inputRef.current?.select();
+  }, [editing]);
+
   function beginEdit() {
     if (directoryNote === null || directoryNote === undefined || working) return;
     setOriginal(directoryNote);
     setDraft(directoryNote);
     setEditing(true);
-    requestAnimationFrame(() => {
-      inputRef.current?.focus();
-      inputRef.current?.select();
-    });
   }
 
-  function cancelEdit() {
+  async function cancelEdit() {
+    if (draft !== original && !await onConfirmCancel()) return;
     setEditing(false);
     setDraft(original);
     onInlineDirtyChange(false);
@@ -85,176 +91,85 @@ export function FolderHeader({
     }
   }
 
-  const coveragePct = totalCount > 0 ? Math.round((notedCount / totalCount) * 100) : 0;
-
+  const note = directoryNote || (directoryNote === '' ? '为当前目录补充一句用途说明…'
+    : directoryNote === null ? '无法读取目录备注' : '正在读取目录备注…');
   return (
-    <section className="flex-none border-b border-hairline px-[clamp(18px,2.6vw,28px)] pb-3 pt-[18px]">
-      <div className="flex flex-wrap items-center justify-between gap-x-3.5 gap-y-2.5">
-        <div className="flex min-w-0 flex-[1_1_200px] items-center gap-3">
-          <FileGlyph item={directory} open size={20} framed frameClassName="h-9 w-9 rounded-[11px]" />
-          <div className="min-w-0 flex-1">
-            <h1
-              title={directory.path}
-              className="truncate font-display text-[20px] font-semibold leading-[1.25] tracking-[-0.025em] text-ink"
-            >
-              {directory.name}
-            </h1>
-            <div className="mt-0.5 flex flex-wrap items-center gap-2.5 text-[12px] tabular-nums text-ink-muted">
-              {loading ? (
-                <span>正在读取目录…</span>
-              ) : (
-                <>
-                  <span>
-                    {folderCount} 文件夹 · {fileCount} 文件
+    <section className="folder-heading">
+      <div className="folder-summary">
+        <img alt="" src={folderArt} draggable={false} />
+        <div className="folder-identity">
+          <h1 title={directory.path}>{directory.name}</h1>
+          <div className="folder-stats">
+            {loading ? '正在读取目录…' : (
+              <>
+                <span>{folderCount} 个文件夹</span>
+                <span>{fileCount} 个文件</span>
+                {totalCount > 0 && (
+                  <span className="noted-ratio" title={'共 ' + totalCount + ' 项，已备注 ' + notedCount + ' 项'}>
+                    <i style={{ '--noted': notedCount / totalCount } as React.CSSProperties} aria-hidden="true" />
+                    {notedCount}/{totalCount} 已备注
                   </span>
-                  {totalCount > 0 && (
-                    <span
-                      className="inline-flex items-center gap-1.5"
-                      title={`已为 ${notedCount} / ${totalCount} 个项目填写备注`}
-                    >
-                      <span
-                        aria-hidden="true"
-                        className="inline-block h-1 w-11 overflow-hidden rounded-full bg-border-subtle"
-                      >
-                        <motion.span
-                          initial={false}
-                          animate={{ width: `${coveragePct}%` }}
-                          transition={SPRING_GENTLE}
-                          className="block h-full rounded-full bg-accent"
-                        />
-                      </span>
-                      <span className="text-[11.5px] text-ink-muted">
-                        {notedCount}/{totalCount} 已备注
-                      </span>
-                    </span>
-                  )}
-                </>
-              )}
-            </div>
+                )}
+              </>
+            )}
           </div>
         </div>
-
-        <div className="flex flex-none items-center gap-1.5">
-          <CommentColumnChip key={directory.path} path={directory.path} onError={onError} />
-          <Button
-            variant="icon"
-            size="md"
-            title="在资源管理器中打开当前目录"
-            aria-label="在资源管理器中打开当前目录"
-            onClick={onLocateFolder}
-          >
-            <ArrowUpRight size={15} />
-          </Button>
+        <div className="folder-tools">
+          {example ? (
+            <span className="example-label" title="所有改动仅在本次体验中保留，拟稿使用预设文本">示例模式</span>
+          ) : (
+            <>
+              <CommentColumnChip key={directory.path} path={directory.path} onError={onError} />
+              <Button variant="icon" size="sm" title="在资源管理器中打开当前目录"
+                aria-label="在资源管理器中打开当前目录" onClick={onLocateFolder}>
+                <ArrowUpRight size={17} />
+              </Button>
+            </>
+          )}
         </div>
       </div>
 
-      {/* Concentric inline folder note bar */}
-      <div
-        data-tour="folder-note"
-        aria-live="polite"
-        className={cn(
-          'mt-3 flex items-center gap-2.5 rounded-[11px] border px-2.5 py-[7px] transition-all duration-150',
-          editing
-            ? 'border-accent-border bg-elevated shadow-[0_0_0_3px_var(--accent-subtle)]'
-            : 'border-hairline bg-subtle hover:border-border-subtle'
-        )}
-      >
-        <span className="flex-none rounded-[6px] border border-hairline bg-elevated px-[7px] py-[2px] text-[11px] font-semibold tracking-[0.02em] text-ink-muted">
-          目录备注
-        </span>
-
+      <div data-tour="folder-note" className={cn('directory-note', editing && 'editing')}>
+        <NotePencil size={17} weight="duotone" aria-hidden="true" />
         {editing ? (
-          <form className="flex min-w-0 flex-1 items-center gap-1.5" onSubmit={commitEdit}>
-            <input
-              ref={inputRef}
-              value={draft}
-              disabled={working}
-              maxLength={200}
-              placeholder="输入当前文件夹的一句话说明…"
-              aria-label="当前文件夹备注"
-              onChange={(e) => setDraft(e.target.value)}
-              onKeyDown={(e) => {
+          <form onSubmit={commitEdit}>
+            <input ref={inputRef} value={draft} disabled={working} maxLength={200}
+              placeholder="写一句这个目录的用途…" aria-label="当前文件夹备注"
+              onChange={e => setDraft(e.target.value)}
+              onKeyDown={e => {
+                if (e.nativeEvent.isComposing) return;
                 if (e.ctrlKey && e.key.toLowerCase() === 's') {
                   e.preventDefault();
                   e.stopPropagation();
                   commitEdit();
                 }
                 if (e.key === 'Escape') {
+                  e.preventDefault();
                   e.stopPropagation();
                   cancelEdit();
                 }
-              }}
-              className="min-w-0 flex-1 border-0 bg-transparent text-[13px] text-ink outline-none placeholder:text-ink-faint"
-            />
-            <span
-              className={cn(
-                'flex-none text-[11.5px] leading-none tabular-nums',
-                draft.length >= 180 ? 'font-semibold text-status-warn' : 'text-ink-faint'
-              )}
-            >
-              {draft.length}/200
-            </span>
-            <Button
-              type="submit"
-              variant="icon"
-              size="xs"
-              disabled={working}
-              title="保存 (Enter)"
-              className="text-accent-text hover:bg-accent-soft hover:text-accent-text"
-            >
-              <Check size={14} />
+              }} />
+            <span className={cn('note-limit', draft.length >= 180 && 'near-limit')}>{draft.length}/200</span>
+            <Button type="submit" size="xs" variant="primary" disabled={working} title="保存 (Enter)" aria-label="保存目录备注">
+              <Check size={15} weight="bold" />
             </Button>
-            <Button variant="icon" size="xs" onClick={cancelEdit} title="取消 (Esc)">
-              <X size={14} />
+            <Button variant="icon" size="xs" title="取消 (Esc)" aria-label="取消编辑目录备注" onClick={cancelEdit}>
+              <X size={15} />
             </Button>
           </form>
         ) : (
           <>
-            <button
-              type="button"
-              disabled={directoryNote === null || directoryNote === undefined}
-              title={directoryNote ? '点击直接编辑当前目录备注' : '点击为当前目录添加备注'}
-              onClick={beginEdit}
-              className={cn(
-                'min-w-0 flex-1 truncate rounded-[6px] px-1.5 py-0.5 text-left text-[13px] transition-colors hover:bg-hover disabled:hover:bg-transparent',
-                directoryNote ? 'text-ink' : 'text-ink-muted'
-              )}
-            >
-              {directoryNote
-                ? directoryNote
-                : directoryNote === ''
-                ? '为当前目录补充一句用途说明…'
-                : directoryNote === null
-                ? '目录备注暂时无法读取'
-                : '正在读取目录备注…'}
+            <button type="button" disabled={directoryNote == null || working}
+              className={cn('directory-note-text', !directoryNote && 'placeholder')}
+              title={directoryNote || '点击直接编辑目录备注'} onClick={beginEdit}>
+              {note}
             </button>
-
-            <div className="flex flex-none items-center gap-1">
-              <motion.button
-                type="button"
-                whileTap={{ scale: 0.96 }}
-                transition={SPRING_SNAPPY}
-                disabled={working || directoryNote == null}
-                title="在详情栏编辑目录备注"
-                onClick={onOpenFolderInInspector}
-                className="inline-flex h-6 items-center gap-1 rounded-[6px] px-2 text-[11.5px] font-medium text-ink-secondary transition-colors hover:bg-elevated hover:text-ink disabled:opacity-40"
-              >
-                <NotePencil size={13} />
-                <span>编辑</span>
-              </motion.button>
-              <motion.button
-                type="button"
-                whileTap={{ scale: 0.96 }}
-                transition={SPRING_SNAPPY}
-                disabled={working || directoryNote == null}
-                title="使用 AI 为当前文件夹生成候选备注"
-                onClick={onStartFolderAi}
-                className="inline-flex h-6 items-center gap-1 rounded-[6px] px-2 text-[11.5px] font-medium text-accent-text transition-colors hover:bg-accent-soft disabled:opacity-40"
-              >
-                <Sparkle size={13} weight="duotone" />
-                <span>AI 拟稿</span>
-              </motion.button>
-            </div>
+            <Button size="xs" variant="ghost" title="在详情栏编辑目录备注" aria-label="在详情栏编辑目录备注"
+              disabled={working || directoryNote == null} onClick={onOpenFolderInInspector}>编辑</Button>
+            <Button size="xs" variant="ghost" title={example ? '用本地示例演示拟稿' : '为当前文件夹生成候选备注'}
+              aria-label="为当前目录 AI 拟稿" disabled={working || directoryNote == null} onClick={onStartFolderAi}>
+              <Sparkle size={15} weight="duotone" /> AI 拟稿
+            </Button>
           </>
         )}
       </div>

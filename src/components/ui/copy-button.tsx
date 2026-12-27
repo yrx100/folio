@@ -1,7 +1,7 @@
-import React, { useEffect, useState } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
-import { Check, Copy } from '@phosphor-icons/react';
-import { cn, SPRING_SNAPPY } from '@/lib/utils';
+import { useEffect, useState } from 'react';
+import { Check, Copy, WarningCircle } from '@phosphor-icons/react';
+import { cn } from '@/lib/utils';
+import { Button } from './button';
 
 interface CopyButtonProps {
   value: string;
@@ -10,61 +10,29 @@ interface CopyButtonProps {
 }
 
 export function CopyButton({ value, label = '复制完整路径', className }: CopyButtonProps) {
-  const [copied, setCopied] = useState(false);
+  const [result, setResult] = useState<{ value: string; ok: boolean } | null>(null);
+  const status = result?.value === value ? result.ok ? '已复制路径' : '复制失败，请手动复制路径' : '';
 
   useEffect(() => {
-    setCopied(false);
-  }, [value]);
+    if (!result) return;
+    const timer = setTimeout(() => setResult(null), 2400);
+    return () => clearTimeout(timer);
+  }, [result]);
 
-  function handleCopy() {
-    navigator.clipboard
-      ?.writeText(value)
-      .then(() => {
-        setCopied(true);
-        setTimeout(() => setCopied(false), 1600);
-      })
-      .catch(() => {});
+  async function handleCopy() {
+    try {
+      await navigator.clipboard.writeText(value);
+      setResult({ value, ok: true });
+    } catch {
+      setResult({ value, ok: false });
+    }
   }
 
   return (
-    <motion.button
-      type="button"
-      whileTap={{ scale: 0.9 }}
-      transition={SPRING_SNAPPY}
-      title={copied ? '已复制路径' : label}
-      aria-label={label}
-      onClick={handleCopy}
-      className={cn(
-        'inline-grid h-6 w-6 flex-none place-items-center rounded-[6px] transition-colors duration-150',
-        copied
-          ? 'bg-status-ok-bg text-status-ok'
-          : 'text-ink-muted hover:bg-hover hover:text-ink',
-        className
-      )}
-    >
-      <AnimatePresence mode="wait" initial={false}>
-        {copied ? (
-          <motion.span
-            key="ok"
-            initial={{ scale: 0.5, opacity: 0 }}
-            animate={{ scale: 1, opacity: 1 }}
-            exit={{ scale: 0.5, opacity: 0 }}
-            transition={{ duration: 0.15 }}
-          >
-            <Check size={12} weight="bold" />
-          </motion.span>
-        ) : (
-          <motion.span
-            key="copy"
-            initial={{ scale: 0.7, opacity: 0 }}
-            animate={{ scale: 1, opacity: 1 }}
-            exit={{ scale: 0.7, opacity: 0 }}
-            transition={{ duration: 0.15 }}
-          >
-            <Copy size={12} />
-          </motion.span>
-        )}
-      </AnimatePresence>
-    </motion.button>
+    <Button variant="icon" size="xs" title={status || label} aria-label={label} onClick={handleCopy}
+      className={cn('copy-path', status && (result?.ok ? 'copied' : 'copy-failed'), className)}>
+      {!status ? <Copy size={14} /> : result?.ok ? <Check size={14} weight="bold" /> : <WarningCircle size={15} />}
+      <span className="sr-only" role="status">{status}</span>
+    </Button>
   );
 }

@@ -24,7 +24,7 @@ if ($SigningThumbprint) {
 $manifest.Save((Join-Path $manifestDirectory 'AppxManifest.xml'))
 
 Add-Type -AssemblyName System.Drawing
-$icon = [Drawing.Icon]::new((Join-Path (Get-Location).Path 'Mark.ico'), 150, 150)
+$icon = [Drawing.Icon]::new((Join-Path (Get-Location).Path 'installer\Folio.ico'), 150, 150)
 try {
     $image = $icon.ToBitmap()
     try {

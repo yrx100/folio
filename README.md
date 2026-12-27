@@ -1,19 +1,50 @@
 # Folio
 
-Folio 是一个 Windows 本地目录备注工作台。打开本地文件夹后，可在三栏桌面界面中浏览目录树、切换列表与卡片视图、搜索与排序项目，并在右侧详情栏为文件或子文件夹撰写备注。
+给 Windows 文件和文件夹写一句备注。记不清文件名时，在当前目录搜备注也能找到。
 
-![Folio 工作区](docs/workspace.png)
+![欢迎使用 Folio](docs/welcome.png)
 
-## 特性亮点
+## 第一次打开
 
-- **外观** 默认使用白色画布和曜石黑按钮。深色模式使用浅色按钮，也可以跟随 Windows 系统。支持切换强调色和列表密度。
-- **三栏桌面布局与多视图**：左侧可折叠目录树与工作区切换、中部支持虚拟化列表视图与分组卡片视图、右侧独立备注详情栏（窄窗自动转为抽屉浮层）。
-- **无打断备注流**：当前目录备注可在顶部条内直接点击编辑；列表/卡片选中项目即可在详情栏编写，也支持行内快捷编辑与键盘导航（`↑`/`↓`、`Enter`、`Ctrl+S`、`Ctrl+F`、`Ctrl+I`、`Ctrl+\`）。
-- **AI 拟稿** 在「设置 → 模型设置」中配置 DeepSeek 或 OpenAI Chat Completions 兼容接口。内置提示词只描述主要用途，建议 8 至 16 字。可自定义并保存，点击「还原内置提示词」立即恢复默认值。
-- **批量操作** 在列表或卡片中勾选项目，表头复选框或 Ctrl+A 可全选当前筛选结果中可编辑的项目。批量生成时可停止、重试和逐条修改，确认后才写入。清空前会列出将受影响的备注，批量操作不支持撤销。其他窗口已更改的备注会保留并报告冲突。
-- **Windows 原生集成** 文件夹备注保存在该目录的 `desktop.ini` 中。请在父目录的详细信息视图查看该文件夹的「备注」列。Folio 发现当前视图未开启备注列时会询问，未打开资源管理器时可选择打开并开启。普通文件备注仅保存在本机 `%LOCALAPPDATA%\ProjectNotesLite\file-notes.json` 中，原文件内容不变。
+首次从开始菜单或应用图标打开 Folio 时，纸飞机会从山谷文件夹旁飞过。直接点击「开始使用」或按 Enter、Esc 就能进入首页。Windows 开启减少动态效果时，首屏直接显示静态画面。
 
-使用 AI 时会向所选模型发送文件名、目录结构、已有备注和部分可读文件或 README 的摘录。批量生成会逐项请求，可能产生模型服务费用。
+- **打开自己的目录**　按 `Ctrl+O` 选择文件夹。首页最多保留六个[最近打开的位置](docs/recent.png)，移除记录不会删除本地文件。
+- **先体验示例**　进入「山野手记」试写、搜索、筛选、批量处理和撤销 AI 备注。示例备注只保存在当前窗口的内存中，退出示例后重置。示例拟稿使用预设文案，不会请求模型。
+- **再次观看**　点击首页的「欢迎页」，或打开「设置 → 使用帮助 → 重播欢迎动画」。正常启动完成一次引导后，后续直接进入首页。从资源管理器快捷编辑或指定目录启动时，始终直达目标。
+- **探索功能**　按 `F1` 查看当前页面的[快速上手引导](docs/guide.png)。点击明暗切换按钮可在[日间山谷](docs/home.png)和[夜间星空](docs/night.png)之间切换。
+
+## 整理备注
+
+![文件列表与备注详情](docs/workspace.png)
+
+点击顶部的目录备注，可以直接填写当前文件夹的用途。双击文件夹进入下一级。单击项目可在详情栏查看路径、类型和备注。收起详情栏后，单击列表的备注列即可行内编辑。
+
+- **查找**　搜索当前目录下的名称或备注，在「全部」「已备注」「待补充」之间切换，按名称、修改时间或待补充优先排序。
+- **浏览**　切换[分组卡片](docs/cards.png)和列表。大目录只渲染可见区域及附近的项目。窄窗口会收起目录树，空间不足时详情栏可作为抽屉展开。
+- **外观**　默认跟随 Windows 明暗设置，使用澄蓝强调色。[外观偏好](docs/appearance.png)提供三种主题模式、六种强调色和两档列表密度。
+- **AI 拟稿**　在「设置 → 模型设置」中配置 DeepSeek 或 OpenAI Chat Completions 兼容接口。内置提示词建议用 8 至 16 字描述主要用途。可以修改并保存提示词，点击「还原内置提示词」会立即恢复并保存默认值。生成后可先修改[候选备注](docs/draft.png)，再确认写入。
+- **批量操作**　勾选多项，或使用表头复选框全选当前筛选结果中的可编辑项。批量拟稿支持停止、重试和逐条审阅。清空前会列出受影响的备注。批量操作无法撤销，其他窗口已修改的备注会保留并报告冲突。
+
+### 备注保存在哪里
+
+文件夹备注写入该目录的 `desktop.ini`。在父目录的详细信息视图中查看「备注」列。Folio 发现视图未开启备注列时会询问，未打开资源管理器时可以选择打开并开启。勾选「本次使用不再自动询问」后，仍能手动切换备注列。
+
+普通文件备注仅保存在本机 `%LOCALAPPDATA%\ProjectNotesLite\file-notes.json` 中，原文件内容不变。
+
+使用真实 AI 服务时，会向所选模型发送文件名、目录结构、已有备注和部分可读文件或 README 的摘录。批量生成会逐项请求，可能产生模型服务费用。
+
+### 常用快捷键
+
+| 快捷键 | 操作 |
+| --- | --- |
+| `Ctrl+O` / `Ctrl+F` | 选择文件夹 / 搜索当前目录 |
+| `↑` `↓` / `Enter` | 选择项目 / 进入目录或编辑文件备注 |
+| `Alt+↑` / `F5` | 返回上一级 / 刷新目录 |
+| `Ctrl+S` | 保存正在编辑的备注 |
+| `Ctrl+Enter` | 在详情栏或[快捷编辑窗口](docs/quick.png)中保存 |
+| `Ctrl+A` | 在文本框外全选当前可编辑项目 |
+| `Ctrl+\` / `Ctrl+I` | 展开或收起目录树 / 详情栏 |
+| `Ctrl+,` / `F1` | 打开设置 / 快速上手 |
 
 ## 安装
 
@@ -28,29 +59,29 @@ Folio 按当前 Windows 用户安装。安装时可选中「在资源管理器�
 ## 项目结构
 
 ```text
-├── host/                 # C# WinForms + WebView2 桌面宿主、存储与资源管理器集成
-├── explorer/             # Windows 11 右键命令与 MSIX 注册
+├── host/                  # C# WinForms、WebView2、备注存储和资源管理器集成
+├── explorer/              # Windows 11 右键命令与 MSIX 注册
 ├── src/
-│   ├── components/
-│   │   ├── ui/           # 可复用基础交互组件（Button、SegmentedControl、SpringSwitch、ConfirmButton、CopyButton、ToastBar）
-│   │   └── ...           # 业务视图（侧栏、主工作区、列表/卡片、详情栏、设置、快捷编辑）
-│   ├── lib/utils.ts      # cn() 类名合并与弹簧动效曲线配置（兼容 shadcn / Watermelon / BoardUI 范式）
-│   ├── styles/app.css    # Tailwind CSS v4 + @theme 语义色彩与主题令牌
-│   ├── utils/            # 路径解析、偏好持久化与 Driver.js 引导
-│   ├── App.tsx           # 工作区主控状态
-│   └── main.tsx          # 前端入口（集成 MotionConfig reducedMotion）
-├── components.json       # 社区组件库（Watermelon UI / BoardUI / shadcn）注册表配置
-├── tsconfig.json         # @/* 路径别名配置
-├── installer/            # Inno Setup 安装脚本
-├── build.ps1             # 一键编译 Tailwind CSS v4、前端与 bin/Folio.exe
-└── package.ps1           # 生成安装包及 SHA-256 校验文件
+│   ├── assets/            # 本地纸艺插画与 SVG 应用图标
+│   ├── components/        # 欢迎、工作区、批量、设置与快捷编辑
+│   ├── styles/            # 主题变量、控件与各页面布局
+│   ├── utils/             # 偏好、路径、动画和 Driver.js 引导
+│   ├── workspace.ts       # 本地目录与内存示例的数据接口
+│   ├── App.tsx            # 主窗口状态和快捷键
+│   └── main.tsx           # 启动与窗口分流
+├── design/                # 插画来源、图标导出和预览脚本
+├── installer/             # 中文安装向导与 Windows 图标
+├── tests/                 # WebView2、界面、宿主和扩展回归测试
+├── build.ps1              # 编译应用与资源管理器扩展
+└── package.ps1            # 生成安装包及 SHA-256 校验文件
 ```
 
 ## 本地构建
 
-在 Windows x64 上安装 Node.js 24（或 22+）、带有 C++ x64 工具及 Windows SDK 的 Visual Studio Build Tools，以及 Inno Setup 6。然后运行：
+在 Windows x64 上安装 Node.js 24（或 22+）、带有 C++ x64 工具及 Windows SDK 的 Visual Studio Build Tools，以及 Inno Setup 6。在项目根目录运行以下命令。
 
 ```powershell
+npm ci
 ./build.ps1    # 构建 bin/Folio.exe
 ./package.ps1  # 构建 dist/Folio-Setup-*-x64.exe 及 SHA-256 校验文件
 ```
@@ -64,6 +95,7 @@ Folio 按当前 Windows 用户安装。安装时可选中「在资源管理器�
 ```powershell
 npm run typecheck
 npm run test:ui
+./tests/webview.ps1    # 在隔离目录中验证已编译的 bin/Folio.exe
 ./tests/host.ps1
 ./tests/explorer.ps1   # 可用 -Directory 指定安装目录
 ```
@@ -75,3 +107,7 @@ npm run test:ui
 在 Windows 11 上还需实测右键菜单。检查文件、文件夹和目录空白处是否直接显示「Folio · 修改备注」，点击后核对编辑窗口中的目标路径。扩展 DLL 测试通过不代表 Windows 已经授权并注册扩展。
 
 上手引导使用 [Driver.js](https://driverjs.com/)，图标使用 [Phosphor Icons](https://phosphoricons.com/)。
+
+## 视觉资源
+
+[纸艺插画与图标说明](design/paper-art.md)记录了原始提示词和导出方式。插画随应用一起打包，显示欢迎页无需联网。更新界面后，运行 `npm run previews` 可用本机 Edge 和独立测试资料重建文档截图。`npm run preview:film` 使用 Edge 和 FFmpeg 在 `dist/` 导出短片。

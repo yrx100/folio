@@ -1,0 +1,46 @@
+.driver-popover.folio-guide {
+  max-width: min(348px, calc(100vw - 24px));
+  min-width: min(288px, calc(100vw - 24px));
+  padding: 21px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 16px;
+  background: var(--bg-elevated);
+  color: var(--ink-primary);
+  font-family: var(--font-sans);
+  box-shadow: var(--shadow-lg);
+}
+.folio-guide .driver-popover-arrow-side-left { border-left-color: var(--bg-elevated); }
+.folio-guide .driver-popover-arrow-side-right { border-right-color: var(--bg-elevated); }
+.folio-guide .driver-popover-arrow-side-top { border-top-color: var(--bg-elevated); }
+.folio-guide .driver-popover-arrow-side-bottom { border-bottom-color: var(--bg-elevated); }
+.folio-guide .driver-popover-title { padding-right: 20px; font-family: var(--font-display); font-size: 17px; line-height: 1.4; font-weight: 650; color: var(--ink-primary); }
+.folio-guide .driver-popover-description { margin-top: 8px; color: var(--ink-secondary); font-family: inherit; font-size: 13px; line-height: 1.75; }
+.folio-guide-menu-setup { display: grid; justify-items: start; gap: 6px; margin-top: 10px; }
+.folio-guide-menu-setup button {
+  padding: 5px 10px;
+  border: 1px solid var(--accent-border);
+  border-radius: 8px;
+  background: var(--accent-subtle);
+  color: var(--accent-text);
+  font: inherit;
+  font-weight: 600;
+}
+.folio-guide-menu-setup button:hover:not(:disabled) { background: var(--accent-soft); }
+.folio-guide-menu-setup button:disabled { opacity: .6; }
+.folio-guide-menu-setup [role="status"]:empty { display: none; }
+.folio-guide .driver-popover-close-btn { color: var(--ink-muted); right: 8px; top: 9px; }
+.folio-guide .driver-popover-close-btn:hover { color: var(--ink-primary); }
+.folio-guide .driver-popover-progress-text { color: var(--ink-muted); font-variant-numeric: tabular-nums; font-size: 12px; }
+.folio-guide .driver-popover-footer { margin-top: 19px; }
+.folio-guide .driver-popover-footer button {
+  padding: 7px 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 9px;
+  background: var(--bg-canvas);
+  color: var(--ink-secondary);
+  font: 550 12.5px var(--font-sans);
+  text-shadow: none;
+}
+.folio-guide .driver-popover-footer button:hover { background: var(--bg-subtle); }
+.folio-guide .driver-popover-footer .driver-popover-next-btn { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.folio-guide .driver-popover-footer .driver-popover-next-btn:hover { background: var(--accent-hover); }

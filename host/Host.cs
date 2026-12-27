@@ -171,7 +171,7 @@ internal sealed class Host : Form
     void ApplyWindowChrome(bool dark)
     {
         isDark = dark;
-        BackColor = dark ? Color.FromArgb(0x13, 0x13, 0x13) : Color.White;
+        BackColor = dark ? Color.FromArgb(0x14, 0x18, 0x21) : Color.FromArgb(0xf0, 0xf3, 0xfa);
         if (!IsHandleCreated) return;
         try
         {
@@ -238,6 +238,23 @@ internal sealed class Host : Form
         controller.Bounds = new Rectangle(0, 0, Math.Max(1, ClientSize.Width), Math.Max(1, ClientSize.Height));
     }
 
+    // The manifest opts into system DPI awareness. WinForms uses physical
+    // pixels here, while WebView2 lays out the interface in logical pixels.
+    void SetInitialBounds(bool editor)
+    {
+        double scale;
+        using (var screen = Graphics.FromHwnd(IntPtr.Zero)) scale = screen.DpiX / 96.0;
+        var area = Screen.PrimaryScreen.WorkingArea;
+        var min = editor ? new Size(440, 370) : new Size(790, 530);
+        var ideal = editor ? new Size(510, 410) : new Size(1260, 800);
+        MinimumSize = new Size(
+            Math.Min((int)Math.Ceiling(min.Width * scale), area.Width),
+            Math.Min((int)Math.Ceiling(min.Height * scale), area.Height));
+        ClientSize = new Size(
+            Math.Max(1, Math.Min((int)Math.Round(ideal.Width * scale), area.Width - 48)),
+            Math.Max(1, Math.Min((int)Math.Round(ideal.Height * scale), area.Height - 64)));
+    }
+
     readonly JavaScriptSerializer json = new JavaScriptSerializer { MaxJsonLength = 32000000 };
 
     public Host(string dir, string initial, bool quick = false)
@@ -262,16 +279,15 @@ internal sealed class Host : Form
         MinimizeBox = true;
         MaximizeBox = !quick;
         StartPosition = FormStartPosition.CenterScreen;
-        MinimumSize = new Size(790, 530);
-        ClientSize = new Size(
-            Math.Min(1260, Screen.PrimaryScreen.WorkingArea.Width - 48),
-            Math.Min(800, Screen.PrimaryScreen.WorkingArea.Height - 64));
-        if (quick)
+        SetInitialBounds(quick);
+        try
         {
-            MinimumSize = new Size(440, 370);
-            ClientSize = new Size(510, 410);
+            isDark = (int)Microsoft.Win32.Registry.GetValue(
+                @"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
+                "AppsUseLightTheme", 1) == 0;
         }
-        BackColor = Color.White;
+        catch { }
+        ApplyWindowChrome(isDark);
         Shown += async delegate { await Init(); };
         Resize += delegate
         {
@@ -289,7 +305,7 @@ internal sealed class Host : Form
         FormClosing += (s, e) =>
         {
             if (saving) { e.Cancel = true; return; }
-            if (dirty && MessageBox.Show(this, "关闭窗口并放弃未保存的备注？", "未保存的备注", MessageBoxButtons.OKCancel) != DialogResult.OK)
+            if (dirty && MessageBox.Show(this, "关闭窗口并放弃未保存的修改？", "未保存的修改", MessageBoxButtons.OKCancel) != DialogResult.OK)
                 e.Cancel = true;
         };
         FormClosed += delegate
@@ -440,6 +456,9 @@ internal sealed class Host : Form
                 if (controller != null) controller.DefaultBackgroundColor = BackColor;
                 return null;
             case "close":
+                // Custom title bars ask in the page. Alt+F4 and system close
+                // still go through the native FormClosing safeguard.
+                if (q.value == "confirmed" && !saving) dirty = false;
                 BeginInvoke(new Action(Close));
                 return null;
             case "window":

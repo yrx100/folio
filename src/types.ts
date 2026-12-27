@@ -36,9 +36,9 @@ export type FilterMode = 'all' | 'noted' | 'pending';
 export type SortMode = 'default' | 'pending' | 'name' | 'modified';
 export type ViewMode = 'list' | 'cards';
 export type ThemeMode = 'system' | 'light' | 'dark';
-export type AccentTone = 'blue' | 'ink' | 'vermilion' | 'terracotta' | 'crimson';
+export type AccentTone = 'blue' | 'ink' | 'pine' | 'vermilion' | 'terracotta' | 'crimson';
 export type DensityMode = 'comfortable' | 'compact';
-export type SettingsPage = 'models' | 'explorer' | 'appearance';
+export type SettingsPage = 'models' | 'explorer' | 'appearance' | 'help';
 export type ExplorerMenu = 'off' | 'classic' | 'modern';
 
 export interface UiPreferences {

@@ -1,5 +1,5 @@
 ﻿#ifndef AppVersion
-  #define AppVersion "1.1.0"
+  #define AppVersion "1.2.0"
 #endif
 #ifndef BuildDir
   #define BuildDir "..\bin"
@@ -9,6 +9,7 @@
 AppId={{BCFE3E29-D932-4DC1-BAB6-808E80AD1FC4}
 AppName=Folio
 AppVersion={#AppVersion}
+AppVerName=Folio {#AppVersion}
 VersionInfoVersion={#AppVersion}.0
 VersionInfoProductName=Folio
 DefaultDirName={localappdata}\Programs\Folio
@@ -20,12 +21,17 @@ ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0.17763
 OutputDir=..\dist
 OutputBaseFilename=Folio-Setup-{#AppVersion}-x64
-SetupIconFile=..\Mark.ico
+SetupIconFile=Folio.ico
 UninstallDisplayIcon={app}\Folio.exe
 WizardStyle=modern
+WizardImageFile=wizard.png
+WizardSmallImageFile=wizard-small.png
+WizardImageStretch=yes
 ChangesAssociations=yes
 Compression=lzma2
 SolidCompression=yes
+
+#include "zh-CN.iss"
 
 [InstallDelete]
 Type: files; Name: "{userprograms}\项目备注.lnk"; Check: IsLegacyInstall

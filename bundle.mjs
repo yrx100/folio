@@ -20,6 +20,7 @@ await build({
   minify: true,
   legalComments: 'eof',
   target: 'chrome110',
+  loader: { '.webp': 'dataurl', '.svg': 'dataurl' },
   outfile: 'bin/app.js',
   alias: { '@': path.resolve('src') },
   define: { 'process.env.NODE_ENV': '"production"' },

@@ -6,8 +6,8 @@ const PREVIOUS_KEY = 'folio.ui.prefs.v4';
 const LEGACY_KEYS = ['folio.ui.prefs.v3', 'folio.ui.prefs.v2'];
 
 const DEFAULT_PREFS: UiPreferences = {
-  theme: 'light',
-  accent: 'ink',
+  theme: 'system',
+  accent: 'blue',
   density: 'comfortable',
   view: 'list',
   inspectorOpen: true,
@@ -18,6 +18,7 @@ function parseAccent(value: unknown): AccentTone {
   if (
     value === 'blue' ||
     value === 'ink' ||
+    value === 'pine' ||
     value === 'vermilion' ||
     value === 'terracotta' ||
     value === 'crimson'
@@ -96,4 +97,24 @@ export function pushRecentRoot(existing: string[], nextPath: string): string[] {
   if (!normalized) return existing;
   const filtered = existing.filter((p) => p.toLowerCase() !== normalized.toLowerCase());
   return [normalized, ...filtered].slice(0, 6);
+}
+
+// Independent of the legacy guided tour. Only a normal, untargeted launch
+// should introduce the new workspace. Shell editors must never consume it.
+const WELCOME_KEY = 'folio.welcome.v1';
+
+export function needsWelcome(): boolean {
+  try {
+    return localStorage.getItem(WELCOME_KEY) !== '1';
+  } catch {
+    return false;
+  }
+}
+
+export function finishWelcome() {
+  try {
+    localStorage.setItem(WELCOME_KEY, '1');
+  } catch {
+    // A restricted WebView profile can still use the entire app.
+  }
 }
