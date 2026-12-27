@@ -44,6 +44,15 @@ static void Run(HMODULE module, PCWSTR folder, PCWSTR file, PCWSTR launchTarget)
         Verify(SUCCEEDED(getClass(clsid, IID_PPV_ARGS(&factory))), "class factory");
         ComPtr<IExplorerCommand> command;
         Verify(SUCCEEDED(factory->CreateInstance(nullptr, IID_PPV_ARGS(&command))), "IExplorerCommand");
+        ComPtr<IObjectWithSite> commandSite;
+        Verify(SUCCEEDED(command.As(&commandSite)), "IObjectWithSite");
+        Verify(SUCCEEDED(commandSite->SetSite(factory.Get())), "attach site");
+        ComPtr<IClassFactory> returnedSite;
+        Verify(SUCCEEDED(commandSite->GetSite(IID_PPV_ARGS(&returnedSite))) &&
+            returnedSite.Get() == factory.Get(), "retrieve site");
+        Verify(SUCCEEDED(commandSite->SetSite(nullptr)), "detach site");
+        returnedSite.Reset();
+        Verify(FAILED(commandSite->GetSite(IID_PPV_ARGS(&returnedSite))) && !returnedSite, "no site after detach");
         GUID name;
         Verify(SUCCEEDED(command->GetCanonicalName(&name)) && name == clsid, "command id");
         PWSTR title = nullptr;
@@ -91,7 +100,7 @@ int wmain(int argc, wchar_t** argv)
     {
         Verify(module != nullptr, "load extension");
         Run(module, folder.c_str(), (folder + L"\\Folio.exe").c_str(), argc == 3 ? argv[2] : nullptr);
-        std::cout << "PASS: Explorer DLL, class factories, titles, icons, selection and background states\n";
+        std::cout << "PASS: Explorer DLL, class factories, site lifecycle, titles, icons, selection and background states\n";
     }
     catch (const char* test) { std::cerr << "FAIL: " << test << '\n'; result = 1; }
     if (module) FreeLibrary(module);

@@ -232,16 +232,16 @@ namespace
             return E_NOTIMPL;
         }
 
-        IFACEMETHODIMP SetSite(IUnknown* value) noexcept override
+        IFACEMETHODIMP SetSite(IUnknown* newSite) noexcept override
         {
-            site = value;
+            site = newSite;
             return S_OK;
         }
 
-        IFACEMETHODIMP GetSite(REFIID iid, void** value) noexcept override
+        IFACEMETHODIMP GetSite(REFIID iid, void** siteInterface) noexcept override
         {
-            *value = nullptr;
-            return site ? site.CopyTo(iid, value) : E_FAIL;
+            *siteInterface = nullptr;
+            return site ? site.CopyTo(iid, siteInterface) : E_FAIL;
         }
     };
 }
