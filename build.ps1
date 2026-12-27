@@ -23,7 +23,18 @@ try {
   $core = 'sdk\lib\net462\Microsoft.Web.WebView2.Core.dll'
   $loader = 'sdk\runtimes\win-x64\native\WebView2Loader.dll'
   New-Item -ItemType Directory -Force -Path $OutputDirectory | Out-Null
-  & "$fw\csc.exe" /nologo /optimize+ /target:winexe /platform:x64 /codepage:65001 /win32manifest:desktop.manifest /win32icon:Mark.ico "/out:$OutputDirectory\Folio.exe" /resource:ThirdPartyNotices.txt,ThirdPartyNotices.txt /resource:bin\index.html,index.html /resource:explorer\ManagePackage.ps1,ManagePackage.ps1 "/resource:$core,Microsoft.Web.WebView2.Core.dll" "/resource:$loader,WebView2Loader.dll" "/reference:$core" "/reference:$http" /reference:System.Security.dll /reference:System.Core.dll /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll host\Host.cs host\Storage.cs host\Summary.cs host\Preferences.cs host\ExplorerColumns.cs host\ShellMenu.cs host\FolderPicker.cs
+  $version = (Get-Content -Raw -LiteralPath package.json | ConvertFrom-Json).version
+  if ($version -notmatch '^\d+\.\d+\.\d+$') { throw "Unsupported app version: $version" }
+  $info = Join-Path $OutputDirectory 'FolioAssemblyInfo.cs'
+  @"
+using System.Reflection;
+[assembly: AssemblyTitle("Folio")]
+[assembly: AssemblyProduct("Folio")]
+[assembly: AssemblyVersion("$version.0")]
+[assembly: AssemblyFileVersion("$version.0")]
+[assembly: AssemblyInformationalVersion("$version")]
+"@ | Set-Content -LiteralPath $info -Encoding ascii
+  & "$fw\csc.exe" /nologo /optimize+ /target:winexe /platform:x64 /codepage:65001 /win32manifest:desktop.manifest /win32icon:Mark.ico "/out:$OutputDirectory\Folio.exe" /resource:ThirdPartyNotices.txt,ThirdPartyNotices.txt /resource:bin\index.html,index.html /resource:explorer\ManagePackage.ps1,ManagePackage.ps1 "/resource:$core,Microsoft.Web.WebView2.Core.dll" "/resource:$loader,WebView2Loader.dll" "/reference:$core" "/reference:$http" /reference:System.Security.dll /reference:System.Core.dll /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll $info host\Host.cs host\Storage.cs host\Summary.cs host\Preferences.cs host\ExplorerColumns.cs host\ShellMenu.cs host\FolderPicker.cs
   if ($LASTEXITCODE) { throw 'Desktop build failed' }
   & (Join-Path $PSScriptRoot 'explorer\build.ps1') -OutputDirectory $OutputDirectory -SigningThumbprint $ExplorerSigningThumbprint
 } finally {

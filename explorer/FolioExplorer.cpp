@@ -1,4 +1,6 @@
 #include <windows.h>
+#include <exdisp.h>
+#include <shldisp.h>
 #include <shlobj.h>
 #include <shlwapi.h>
 #include <wrl.h>
@@ -66,28 +68,69 @@ namespace
         return hr;
     }
 
+    HRESULT GetExplorerShell(IShellDispatch2** shell)
+    {
+        // Use Explorer's desktop automation object, not the copy of Shell.Application
+        // created inside the packaged COM surrogate. A direct child can inherit the
+        // extension's package identity and fail to exit after closing its WebView.
+        ComPtr<IShellWindows> windows;
+        HRESULT hr = CoCreateInstance(CLSID_ShellWindows, nullptr, CLSCTX_LOCAL_SERVER, IID_PPV_ARGS(&windows));
+        if (FAILED(hr)) return hr;
+        VARIANT empty = {};
+        long hwnd = 0;
+        ComPtr<IDispatch> desktop;
+        hr = windows->FindWindowSW(&empty, &empty, SWC_DESKTOP, &hwnd, SWFO_NEEDDISPATCH, &desktop);
+        if (FAILED(hr)) return hr;
+        if (!desktop) return E_FAIL;
+        ComPtr<IShellBrowser> browser;
+        hr = IUnknown_QueryService(desktop.Get(), SID_STopLevelBrowser, IID_PPV_ARGS(&browser));
+        if (FAILED(hr)) return hr;
+        ComPtr<IShellView> view;
+        hr = browser->QueryActiveShellView(&view);
+        if (FAILED(hr)) return hr;
+        // The desktop view accepts IID_IDispatch for SVGIO_BACKGROUND. Request
+        // IShellFolderViewDual from that automation object, not from the view.
+        ComPtr<IDispatch> background;
+        hr = view->GetItemObject(SVGIO_BACKGROUND, IID_PPV_ARGS(&background));
+        if (FAILED(hr)) return hr;
+        ComPtr<IShellFolderViewDual> folder;
+        hr = background.As(&folder);
+        if (FAILED(hr)) return hr;
+        ComPtr<IDispatch> application;
+        hr = folder->get_Application(&application);
+        if (FAILED(hr)) return hr;
+        return application ? application->QueryInterface(IID_PPV_ARGS(shell)) : E_FAIL;
+    }
+
     HRESULT LaunchEditor(PCWSTR target)
     {
         std::wstring executable;
-        const HRESULT hr = FolioPath(executable);
+        HRESULT hr = FolioPath(executable);
         if (FAILED(hr)) return hr;
 
-        std::wstring command = L"\"" + executable + L"\" --edit \"";
+        std::wstring command = L"--edit \"";
         command += target;
         // Backslashes immediately before the closing quote are escaped, including for drive roots.
         for (size_t length = wcslen(target); length && target[length - 1] == L'\\'; --length)
             command += L'\\';
         command += L'"';
 
-        STARTUPINFOW startup = { sizeof(startup) };
-        PROCESS_INFORMATION process = {};
-        if (!CreateProcessW(executable.c_str(), command.data(), nullptr, nullptr, FALSE, 0, nullptr,
-                            nullptr, &startup, &process))
-            return HRESULT_FROM_WIN32(GetLastError());
-
-        CloseHandle(process.hThread);
-        CloseHandle(process.hProcess);
-        return S_OK;
+        ComPtr<IShellDispatch2> shell;
+        hr = GetExplorerShell(&shell);
+        if (FAILED(hr)) return hr;
+        using String = std::unique_ptr<OLECHAR, decltype(&SysFreeString)>;
+        const String file(SysAllocString(executable.c_str()), SysFreeString);
+        const String params(SysAllocString(command.c_str()), SysFreeString);
+        if (!file || !params) return E_OUTOFMEMORY;
+        VARIANT args = {}, empty = {}, show = {};
+        args.vt = VT_BSTR;
+        args.bstrVal = params.get();
+        show.vt = VT_I4;
+        show.lVal = SW_SHOWNORMAL;
+        // Forward the caller's foreground privilege across the COM boundary
+        // when Explorer supplies it. Windows may decline a background launch.
+        CoAllowSetForegroundWindow(shell.Get(), nullptr);
+        return shell->ShellExecute(file.get(), args, empty, empty, show);
     }
 
     template<class Command, bool Background>
@@ -139,8 +182,21 @@ namespace
             return S_OK;
         }
 
-        IFACEMETHODIMP GetState(IShellItemArray* selection, BOOL, EXPCMDSTATE* state) noexcept override
+        IFACEMETHODIMP GetState(IShellItemArray* selection, BOOL allowSlow, EXPCMDSTATE* state) noexcept override
         {
+            // Explorer can query the lightweight state before it supplies the
+            // folder site. Resolving the path here can hide a valid verb.
+            if (!allowSlow)
+            {
+                DWORD count = 0;
+                if (Background || (selection && SUCCEEDED(selection->GetCount(&count)) && count == 1))
+                {
+                    *state = ECS_ENABLED;
+                    return S_OK;
+                }
+                *state = ECS_HIDDEN;
+                return selection ? S_OK : E_PENDING;
+            }
             PWSTR rawPath = nullptr;
             const HRESULT hr = Target(selection, &rawPath);
             const ShellString path(rawPath, CoTaskMemFree);

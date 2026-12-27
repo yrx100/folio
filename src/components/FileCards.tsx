@@ -7,8 +7,10 @@ import { cn, SPRING_SNAPPY } from '@/lib/utils';
 import { FileGlyph } from './FileGlyph';
 import { RowAction } from './RowAction';
 import { Button } from './ui/button';
+import { ItemCheckbox, Selection } from './BatchSelection';
 
 interface FileCardsProps {
+  selection: Selection;
   items: EntryItem[];
   notes: NotesMap;
   selectedPath: string | null;
@@ -24,6 +26,7 @@ interface FileCardsProps {
 }
 
 export function FileCards({
+  selection,
   items,
   notes,
   selectedPath,
@@ -52,16 +55,17 @@ export function FileCards({
         whileHover={{ y: -2 }}
         transition={SPRING_SNAPPY}
         onClick={() => onSelect(item)}
-        onDoubleClick={() => (item.dir ? onOpenDir(item.path) : onEditInspector(item))}
+        onDoubleClick={() => !item.link && (item.dir ? onOpenDir(item.path) : onEditInspector(item))}
         className={cn(
           'group relative flex cursor-pointer flex-col gap-2.5 rounded-[14px] border bg-elevated p-3.5 transition-shadow duration-150',
-          isSelected
+          isSelected || selection.checked.has(item.path)
             ? 'border-accent-border shadow-[0_0_0_2px_var(--accent-soft),var(--shadow-sm)]'
             : 'border-hairline shadow-xs hover:border-border-strong hover:shadow-sm',
           item.link && 'opacity-55'
         )}
       >
         <div className="flex min-w-0 items-center gap-2.5">
+          <ItemCheckbox item={item} selection={selection} disabled={unavailable || note === undefined} />
           <FileGlyph item={item} size={17} framed />
           <div className="min-w-0 flex-1">
             <h3 title={item.name} className="truncate text-[13px] font-semibold text-ink">
@@ -106,7 +110,9 @@ export function FileCards({
         </div>
 
         <div className="flex min-h-9 items-start">
-          {note ? (
+          {item.link ? (
+            <p className="m-0 text-[12.5px] text-ink-muted">链接不可编辑</p>
+          ) : note ? (
             <p className="m-0 overflow-hidden text-[12.5px] leading-[1.55] text-ink-secondary [display:-webkit-box] [overflow-wrap:anywhere] [-webkit-box-orient:vertical] [-webkit-line-clamp:3]">
               {note}
             </p>

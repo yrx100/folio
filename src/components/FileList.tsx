@@ -6,8 +6,10 @@ import { cn } from '@/lib/utils';
 import { FileGlyph } from './FileGlyph';
 import { RowAction } from './RowAction';
 import { Button } from './ui/button';
+import { ItemCheckbox, Selection } from './BatchSelection';
 
 interface FileListProps {
+  selection: Selection;
   items: EntryItem[];
   notes: NotesMap;
   selectedPath: string | null;
@@ -31,6 +33,7 @@ interface FileListProps {
 }
 
 export function FileList({
+  selection,
   items,
   notes,
   selectedPath,
@@ -71,14 +74,6 @@ export function FileList({
   return (
     <div className="flex min-h-0 flex-1 flex-col px-[clamp(18px,2.6vw,28px)]">
       <div
-        aria-hidden="true"
-        className="grid h-[30px] flex-none grid-cols-[minmax(160px,39%)_minmax(0,1fr)] items-center border-b border-border-subtle pl-2.5 pr-4 text-[11px] font-semibold tracking-[0.04em] text-ink-muted"
-      >
-        <span>名称</span>
-        <span>备注</span>
-      </div>
-
-      <div
         ref={scrollRef}
         onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)}
         className="min-h-0 flex-1 overflow-auto [scrollbar-gutter:stable]"
@@ -101,13 +96,17 @@ export function FileList({
                     if (!isInline) onSelect(item);
                   }}
                   className={cn(
-                    'group absolute inset-x-0 grid cursor-pointer grid-cols-[minmax(160px,39%)_minmax(0,1fr)] items-center border-b border-hairline pl-2.5 pr-2 transition-colors duration-120',
-                    isSelected
+                    'group absolute inset-x-0 flex cursor-pointer items-center border-b border-hairline pl-1 pr-2 transition-colors duration-120',
+                    isSelected || selection.checked.has(item.path)
                       ? 'bg-accent-soft shadow-[inset_2.5px_0_0_var(--accent)]'
                       : 'hover:bg-hover',
                     item.link && 'opacity-55'
                   )}
                 >
+                  <div className="mr-1.5">
+                    <ItemCheckbox item={item} selection={selection} disabled={noteUnavailable || note === undefined} />
+                  </div>
+                  <div className="grid h-full min-w-0 flex-1 grid-cols-[minmax(138px,39%)_minmax(0,1fr)] items-center">
                   <button
                     type="button"
                     title={item.name + (item.dir ? ' · 双击进入目录' : ' · 双击编辑备注')}
@@ -153,6 +152,7 @@ export function FileList({
                           aria-label={`编辑 ${item.name} 的备注`}
                           autoFocus
                           value={inlineDraft}
+                          disabled={working}
                           maxLength={item.dir ? 200 : 2000}
                           placeholder="输入备注，回车保存…"
                           onChange={(e) => onInlineChange(e.target.value)}
@@ -183,7 +183,7 @@ export function FileList({
                         <button
                           type="button"
                           title={note || '点击添加备注'}
-                          disabled={noteUnavailable}
+                          disabled={noteUnavailable || working}
                           onClick={(e) => {
                             e.stopPropagation();
                             if (inspectorOpen) onEditInspector(item);
@@ -206,7 +206,9 @@ export function FileList({
                               density === 'compact' ? '[-webkit-line-clamp:1]' : '[-webkit-line-clamp:2]'
                             )}
                           >
-                            {note
+                            {item.link
+                              ? '链接不可编辑'
+                              : note
                               ? note
                               : note === null
                               ? '无法读取备注'
@@ -248,6 +250,7 @@ export function FileList({
                         </div>
                       </>
                     )}
+                  </div>
                   </div>
                 </div>
               );

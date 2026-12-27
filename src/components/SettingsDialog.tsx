@@ -28,6 +28,7 @@ interface SettingsDialogProps {
   page: SettingsPage;
   prefs: UiPreferences;
   onNavigate: (page: SettingsPage) => void;
+  onChangeTheme: (theme: ThemeMode, event: React.MouseEvent<HTMLButtonElement>) => void;
   onUpdatePrefs: (patch: Partial<UiPreferences>) => void;
   onSaveModels: (profiles: ModelProfiles) => void;
   onClose: () => void;
@@ -46,8 +47,8 @@ const THEME_OPTIONS: { id: ThemeMode; label: string; desc: string; Icon: React.C
 ];
 
 const ACCENT_OPTIONS: { id: AccentTone; label: string; swatch: string }[] = [
-  { id: 'blue', label: '澄蓝', swatch: '#0066CC' },
   { id: 'ink', label: '曜石黑', swatch: '#171717' },
+  { id: 'blue', label: '澄蓝', swatch: '#0066CC' },
   { id: 'vermilion', label: '朱砂', swatch: '#D14933' },
   { id: 'terracotta', label: '赤陶', swatch: '#C45638' },
   { id: 'crimson', label: '绯红', swatch: '#C43D52' },
@@ -62,6 +63,7 @@ export function SettingsDialog({
   page,
   prefs,
   onNavigate,
+  onChangeTheme,
   onUpdatePrefs,
   onSaveModels,
   onClose,
@@ -83,16 +85,18 @@ export function SettingsDialog({
     };
   }, []);
 
-  async function toggleExplorerMenu() {
+  async function toggleExplorerMenu(repair = false) {
     const previous = menu;
     setMenu(null);
     setMenuError('');
     try {
-      const next = await rpc<ExplorerMenu>('setMenu', { value: previous === 'off' ? 'on' : 'off' });
+      const next = await rpc<ExplorerMenu>('setMenu', { value: repair ? 'repair' : previous === 'off' ? 'on' : 'off' });
       setMenu(next);
     } catch (err: any) {
-      setMenuError(err.message || String(err));
-      setMenu(previous);
+      const actual = await rpc<ExplorerMenu>('menu').catch(() => null);
+      setMenu(actual ?? previous);
+      const wanted = repair || previous === 'off' ? 'modern' : 'off';
+      if (actual !== wanted) setMenuError(err.message || String(err));
     }
   }
 
@@ -154,7 +158,7 @@ export function SettingsDialog({
           <X size={16} />
         </Button>
 
-        <section hidden={page !== 'models'}>
+        <section hidden={page !== 'models'} className={page === 'models' ? 'flex h-full flex-col' : ''}>
           <h2 className="mb-1 mr-9 mt-0 font-display text-[19px] font-semibold tracking-[-0.02em] text-ink">
             模型设置
           </h2>
@@ -166,23 +170,29 @@ export function SettingsDialog({
             资源管理器集成
           </h2>
           <p className="mb-4 mt-0 text-[12.5px] text-ink-muted">
-            让 Folio 备注融入你的 Windows 日常文件操作流。
+            在资源管理器中直接编辑和查看文件夹备注。
           </p>
 
           <div className="flex items-center justify-between gap-4 rounded-[14px] border border-hairline bg-elevated p-4 shadow-xs">
             <div>
               <strong className="block text-[13.5px] font-semibold text-ink">右键快捷修改备注</strong>
               <p className="mt-1 mb-0 text-[12px] leading-[1.55] text-ink-muted">
-                {menu === 'classic'
-                  ? '右键文件、文件夹或目录空白处，选择「Folio · 修改备注」。如未看到该命令，请打开「显示更多选项」。'
-                  : '右键文件、文件夹或目录空白处，选择「Folio · 修改备注」打开编辑框。'}
+                {menu === null ? '正在检查右键命令…' : menu === 'classic'
+                  ? '仅经典菜单可用。Windows 11 本地未签名版需管理员授权，点击修复后请确认系统弹窗。'
+                  : menu === 'modern' ? 'Windows 11 一级菜单已注册。右键文件、文件夹或空白处，选择「Folio · 修改备注」。'
+                  : '开启后可在文件、文件夹或目录空白处右键修改备注。'}
               </p>
+              {menu && menu !== 'off' && (
+                <Button variant="secondary" size="xs" className="mt-2" onClick={() => toggleExplorerMenu(true)}>
+                  修复一级菜单
+                </Button>
+              )}
             </div>
             <SpringSwitch
               ariaLabel="右键菜单显示修改备注"
               disabled={menu === null}
               checked={menu === 'classic' || menu === 'modern'}
-              onChange={toggleExplorerMenu}
+              onChange={() => toggleExplorerMenu()}
             />
           </div>
 
@@ -195,7 +205,7 @@ export function SettingsDialog({
               <code className="rounded bg-elevated px-1.5 py-0.5 font-mono text-[11px] text-ink">desktop.ini</code>{' '}
               的{' '}
               <code className="rounded bg-elevated px-1.5 py-0.5 font-mono text-[11px] text-ink">InfoTip</code>{' '}
-              属性；在工作区顶部点击「资源管理器备注列」即可一键切换详细信息视图并显示备注列。
+              属性。在父目录的详细信息视图中查看该文件夹的备注。普通文件的备注仅保存在 Folio 本机数据中。
             </p>
           </div>
 
@@ -226,7 +236,7 @@ export function SettingsDialog({
                     whileTap={{ scale: 0.97 }}
                     transition={SPRING_SNAPPY}
                     aria-pressed={selected}
-                    onClick={() => onUpdatePrefs({ theme: id })}
+                    onClick={(event) => onChangeTheme(id, event)}
                     className={cn(
                       'flex flex-col items-start gap-1 rounded-[12px] border p-3 text-left transition-colors duration-150',
                       selected

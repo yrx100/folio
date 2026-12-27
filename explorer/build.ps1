@@ -43,7 +43,7 @@ try {
     $env:FOLIO_VCVARS_PATH = Join-Path $visualStudio 'VC\Auxiliary\Build\vcvars64.bat'
     $env:FOLIO_EXPLORER_OUTPUT = $OutputDirectory
     # The executable and assets are in the external installation directory.
-    $compile = 'cl.exe /nologo /W4 /WX /std:c++17 /utf-8 /EHsc /O2 /MT /LD /Fo"%FOLIO_EXPLORER_OUTPUT%\explorer-build\FolioExplorer.obj" explorer\FolioExplorer.cpp /link /DEF:explorer\FolioExplorer.def /OUT:"%FOLIO_EXPLORER_OUTPUT%\FolioExplorer.dll" /IMPLIB:"%FOLIO_EXPLORER_OUTPUT%\explorer-build\FolioExplorer.lib" ole32.lib shell32.lib shlwapi.lib uuid.lib runtimeobject.lib'
+    $compile = 'cl.exe /nologo /W4 /WX /std:c++17 /utf-8 /EHsc /O2 /MT /LD /Fo"%FOLIO_EXPLORER_OUTPUT%\explorer-build\FolioExplorer.obj" explorer\FolioExplorer.cpp /link /DEF:explorer\FolioExplorer.def /OUT:"%FOLIO_EXPLORER_OUTPUT%\FolioExplorer.dll" /IMPLIB:"%FOLIO_EXPLORER_OUTPUT%\explorer-build\FolioExplorer.lib" ole32.lib oleaut32.lib shell32.lib shlwapi.lib uuid.lib runtimeobject.lib'
     $pack = 'makeappx.exe pack /nv /o /d "%FOLIO_EXPLORER_OUTPUT%\explorer-build\package" /p "%FOLIO_EXPLORER_OUTPUT%\FolioExplorer.msix"'
     & cmd.exe /d /s /c ('""%FOLIO_VCVARS_PATH%" >nul && ' + $compile + ' && ' + $pack + '"')
     if ($LASTEXITCODE) { throw 'Explorer extension build failed.' }

@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { motion } from 'motion/react';
-import { Check, Eye, EyeSlash, ShieldCheck } from '@phosphor-icons/react';
+import { ArrowCounterClockwise, Check, Eye, EyeSlash, ShieldCheck } from '@phosphor-icons/react';
 import { rpc } from '@/bridge';
 import { ModelProfiles, ServiceId } from '@/types';
 import { cn, SPRING_PILL, SPRING_SNAPPY } from '@/lib/utils';
@@ -21,6 +21,8 @@ export function ModelSettingsForm({ onSave, onCancel }: ModelSettingsFormProps) 
   const [service, setService] = useState<ServiceId>('deepseek');
   const [url, setUrl] = useState('');
   const [model, setModel] = useState('');
+  const [prompt, setPrompt] = useState('');
+  const [restored, setRestored] = useState(false);
   const [apiKey, setApiKey] = useState('');
   const [showKey, setShowKey] = useState(false);
   const [clearKey, setClearKey] = useState(false);
@@ -29,6 +31,7 @@ export function ModelSettingsForm({ onSave, onCancel }: ModelSettingsFormProps) 
   const [error, setError] = useState('');
 
   function selectService(next: ServiceId, source: ModelProfiles) {
+    setSaved(false);
     setService(next);
     setUrl(source.profiles[next].url);
     setModel(source.profiles[next].model);
@@ -42,6 +45,7 @@ export function ModelSettingsForm({ onSave, onCancel }: ModelSettingsFormProps) 
     rpc<ModelProfiles>('getSettings')
       .then((profiles) => {
         setData(profiles);
+        setPrompt(profiles.prompt);
         selectService(profiles.active, profiles);
       })
       .catch((err) => setError(err.message));
@@ -49,7 +53,7 @@ export function ModelSettingsForm({ onSave, onCancel }: ModelSettingsFormProps) 
 
   async function handleSave(e: React.FormEvent) {
     e.preventDefault();
-    if (busy || !data || !model.trim() || !url.trim()) return;
+    if (busy || !data || !model.trim() || !url.trim() || !prompt.trim()) return;
     setBusy(true);
     setError('');
     setSaved(false);
@@ -58,9 +62,12 @@ export function ModelSettingsForm({ onSave, onCancel }: ModelSettingsFormProps) 
         provider: service,
         url,
         model,
+        prompt,
         key: clearKey ? '' : apiKey || null,
       });
       setData(updated);
+      setPrompt(updated.prompt);
+      setRestored(false);
       selectService(updated.active, updated);
       setSaved(true);
       onSave(updated);
@@ -71,11 +78,29 @@ export function ModelSettingsForm({ onSave, onCancel }: ModelSettingsFormProps) 
     }
   }
 
+  async function resetPrompt() {
+    setBusy(true);
+    setError('');
+    setSaved(false);
+    try {
+      const updated = await rpc<ModelProfiles>('resetPrompt');
+      setData(updated);
+      setPrompt(updated.defaultPrompt);
+      setRestored(true);
+    } catch (err: any) {
+      setError(err.message || String(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const hasSavedKey = Boolean(data?.profiles[service].hasKey && data.profiles[service].url === url);
 
   return (
-    <form className="flex flex-col gap-3.5" onSubmit={handleSave} onChange={() => setSaved(false)}>
-      <p className="m-0 text-[12.5px] text-ink-muted">主窗口与资源管理器右键快捷编辑共用此配置。</p>
+    <form className="flex min-h-0 flex-1 flex-col"
+      onSubmit={handleSave} onChange={() => setSaved(false)}>
+      <div className="-mx-1 flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-1 pt-1 pb-3 [&>*]:shrink-0">
+      <p className="m-0 text-[12.5px] text-ink-muted">单条拟稿、批量生成与右键编辑共用此配置。</p>
 
       <div className="flex flex-col gap-1.5">
         <span className="text-[12px] font-semibold text-ink-secondary" id="model-service-label">
@@ -216,18 +241,37 @@ export function ModelSettingsForm({ onSave, onCancel }: ModelSettingsFormProps) 
         </label>
       )}
 
+      <div className="flex flex-col gap-1.5">
+        <div className="flex items-center justify-between gap-2">
+          <label htmlFor="model-prompt" className="text-[12px] font-semibold text-ink-secondary">
+            备注提示词 <span className="font-normal text-ink-muted">{prompt === data?.defaultPrompt ? '内置' : '自定义'}</span>
+          </label>
+          <Button variant="ghost" size="xs"
+            disabled={busy || !data || (prompt === data.defaultPrompt && data.prompt === data.defaultPrompt)}
+            title="立即还原并保存内置提示词，保留其他模型设置" onClick={resetPrompt}>
+            <ArrowCounterClockwise size={13} />还原内置提示词
+          </Button>
+        </div>
+        <textarea id="model-prompt" value={prompt} maxLength={4000} rows={6} disabled={busy || !data}
+          onChange={(e) => { setPrompt(e.target.value); setRestored(false); }}
+          className="min-h-24 w-full resize-y rounded-[9px] border border-border-subtle bg-elevated px-3 py-2 text-[12.5px] leading-[1.65] text-ink outline-none focus:border-accent-border focus:shadow-[0_0_0_3px_var(--accent-subtle)]" />
+        <div className="flex justify-between text-[11.5px] text-ink-muted">
+          <span role="status">{restored ? '已还原并保存内置提示词' : prompt.trim() ? '所有模型共用，修改后点击保存。' : '请输入提示词或还原内置提示词。'}</span>
+          <span>{prompt.length}/4000</span>
+        </div>
+      </div>
       <div className="flex items-start gap-2 rounded-[10px] bg-subtle px-3 py-2.5 text-[12px] leading-[1.55] text-ink-muted">
         <ShieldCheck size={15} weight="duotone" className="mt-0.5 flex-none text-status-ok" aria-hidden="true" />
-        <span>密钥通过 Windows DPAPI 为当前系统用户加密保存。仅在主动点击 AI 拟稿时发送所选项的结构摘录。</span>
+        <span>密钥由 Windows 加密保存。请求 AI 时会向所选服务发送名称、目录结构、已有备注和可读文件摘录。</span>
       </div>
 
+      </div>
       {error && (
-        <div role="alert" className="rounded-[8px] bg-status-danger-bg px-3 py-2 text-[12px] text-status-danger">
+        <div role="alert" className="mb-2 flex-none rounded-[8px] bg-status-danger-bg px-3 py-2 text-[12px] text-status-danger">
           {error}
         </div>
       )}
-
-      <div className="mt-1 flex items-center justify-end gap-2">
+      <div className="flex flex-none items-center justify-end gap-2 border-t border-hairline bg-canvas pt-3">
         {saved && (
           <span className="mr-auto inline-flex items-center gap-1 text-[12px] font-semibold text-status-ok" role="status">
             <Check size={13} />
@@ -243,7 +287,7 @@ export function ModelSettingsForm({ onSave, onCancel }: ModelSettingsFormProps) 
           type="submit"
           variant="primary"
           size="md"
-          disabled={busy || !data || !model.trim() || !url.trim()}
+          disabled={busy || !data || !model.trim() || !url.trim() || !prompt.trim()}
         >
           保存模型设置
         </Button>

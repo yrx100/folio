@@ -232,6 +232,7 @@ export function Inspector({
 
                 <textarea
                   ref={proposalRef}
+                  disabled={working}
                   rows={5}
                   value={aiProposal.text}
                   maxLength={limit}

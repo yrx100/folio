@@ -35,7 +35,8 @@ function renderExplorerMenuSetup({ description, nextButton }: PopoverDOM) {
     if (enabled && document.activeElement === enableButton) nextButton.focus();
     enableButton.hidden = enabled;
     enableButton.disabled = enabled;
-    feedback.textContent = enabled ? '右键菜单已开启。' : '';
+    feedback.textContent = menu === 'modern' ? '一级菜单已注册。' :
+      menu === 'classic' ? '经典菜单已开启。Windows 11 可在设置中修复一级菜单。' : '';
   }
 
   function showError(error: unknown) {
@@ -66,14 +67,21 @@ export function showGuide(hasFolder: boolean, onOpen: () => void) {
       element: hasFolder ? '[data-tour="folder-note"]' : '[data-tour="example"]',
       popover: {
         title: '为目录和文件写备注',
-        description: '顶部可直接编辑当前目录备注；选中任意文件即可在右侧详情栏编写，或一键用 AI 生成草稿。',
+        description: '顶部可编辑当前目录的备注。选中项目后在详情栏编写，勾选多项可批量生成或清空备注。',
       },
     },
     {
       element: '[data-tour="settings"]',
       popover: {
         title: '模型与外观设置',
-        description: '在设置里配置 DeepSeek 或兼容接口，切换明暗主题与强调色。',
+        description: '在模型设置里配置 DeepSeek 或兼容接口、编辑或还原提示词。外观偏好可调整强调色和列表密度。',
+      },
+    },
+    {
+      element: '[data-tour="theme"]',
+      popover: {
+        title: '切换浅色与夜间模式',
+        description: '侧栏底部的月亮或太阳按钮可快速切换主题。切到浅色时，浅色从点击处展开，切到深色时则收回。也可以在「设置 → 外观偏好」中选择跟随 Windows。',
       },
     },
     {
@@ -86,7 +94,7 @@ export function showGuide(hasFolder: boolean, onOpen: () => void) {
     {
       popover: {
         title: '用右键菜单修改备注',
-        description: '在 Windows 资源管理器中，右键文件、文件夹或文件夹内的空白处，选择「Folio · 修改备注」。如果一级菜单里没有这项，请打开「显示更多选项」。输入备注后，点击「保存备注」。',
+        description: '右键文件、文件夹或目录空白处，选择「Folio · 修改备注」。Windows 11 一级菜单缺失时，可在「设置 → 资源管理器」点击「修复一级菜单」。',
       },
     },
   ];

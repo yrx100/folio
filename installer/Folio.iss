@@ -1,5 +1,5 @@
 ﻿#ifndef AppVersion
-  #define AppVersion "1.0.0"
+  #define AppVersion "1.1.0"
 #endif
 #ifndef BuildDir
   #define BuildDir "..\bin"
@@ -9,6 +9,8 @@
 AppId={{BCFE3E29-D932-4DC1-BAB6-808E80AD1FC4}
 AppName=Folio
 AppVersion={#AppVersion}
+VersionInfoVersion={#AppVersion}.0
+VersionInfoProductName=Folio
 DefaultDirName={localappdata}\Programs\Folio
 DefaultGroupName=Folio
 DisableProgramGroupPage=yes
@@ -21,6 +23,7 @@ OutputBaseFilename=Folio-Setup-{#AppVersion}-x64
 SetupIconFile=..\Mark.ico
 UninstallDisplayIcon={app}\Folio.exe
 WizardStyle=modern
+ChangesAssociations=yes
 Compression=lzma2
 SolidCompression=yes
 
@@ -42,7 +45,8 @@ Name: "{userprograms}\Folio"; Filename: "{app}\Folio.exe"
 Name: "explorer"; Description: "在资源管理器中添加 Folio 右键操作"
 
 [Run]
-Filename: "{app}\Folio.exe"; Parameters: "--register-menu"; Flags: runhidden; Tasks: explorer
+Filename: "{app}\Folio.exe"; Parameters: "--register-menu"; Flags: runhidden skipifsilent; Tasks: explorer
+Filename: "{app}\Folio.exe"; Parameters: "--register-menu-silent"; Flags: runhidden skipifnotsilent; Tasks: explorer
 Filename: "{app}\Folio.exe"; Parameters: "--remove-menu"; Flags: runhidden; Tasks: not explorer
 Filename: "{app}\Folio.exe"; Description: "打开 Folio"; Flags: nowait postinstall skipifsilent
 

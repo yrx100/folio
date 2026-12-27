@@ -39,7 +39,7 @@ interface SidebarProps {
   onExpandMore: (path: string) => void;
   onOpenSettings: () => void;
   onStartTour: () => void;
-  onToggleTheme: () => void;
+  onToggleTheme: (event: React.MouseEvent<HTMLButtonElement>) => void;
 }
 
 export function Sidebar({
@@ -268,6 +268,7 @@ export function Sidebar({
             <Button
               variant="icon"
               size="sm"
+              data-tour="theme"
               title={isDark ? '切换为纯白浅色' : '切换为深灰暗色'}
               aria-label={isDark ? '切换为纯白浅色' : '切换为深灰暗色'}
               onClick={onToggleTheme}

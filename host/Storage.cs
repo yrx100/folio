@@ -45,7 +45,11 @@ internal sealed class NoteStore
 
     internal static string FolderNote(string path)
     {
-        var lines = IniLines(IniBytes(Path.Combine(path, "desktop.ini")));
+        return ReadTip(IniLines(IniBytes(Path.Combine(path, "desktop.ini"))));
+    }
+
+    private static string ReadTip(List<string> lines)
+    {
         bool inShell = false;
         foreach (string line in lines)
         {
@@ -62,9 +66,23 @@ internal sealed class NoteStore
     {
         string path = Path.Combine(folder, "desktop.ini");
         byte[] before = IniBytes(path);
-        string current = FolderNote(folder);
-        if (current != expectedNote) throw new IOException("备注已在其他程序中修改。请刷新并重新编辑。");
         var lines = IniLines(before);
+        if (ReadTip(lines) != expectedNote) throw new IOException("备注已在其他程序中修改。请刷新并重新编辑。");
+        if (before == null && note.Length == 0) return;
+        // Shell can keep compatibility copies of InfoTip. In particular it may
+        // leave the old .W entry behind on clear. Preserve other keys in both.
+        bool compatibility = false;
+        lines.RemoveAll(line =>
+        {
+            Match section = Section.Match(line);
+            if (section.Success)
+            {
+                string name = section.Groups[1].Value;
+                compatibility = name.Equals(".ShellClassInfo.A", StringComparison.OrdinalIgnoreCase)
+                    || name.Equals(".ShellClassInfo.W", StringComparison.OrdinalIgnoreCase);
+            }
+            return compatibility && Tip.IsMatch(line);
+        });
         int nameIndex = -1, endIndex = lines.Count;
         for (int i = 0; i < lines.Count; i++)
         {
@@ -77,6 +95,9 @@ internal sealed class NoteStore
         }
         if (nameIndex < 0 && note.Length != 0)
         {
+            // Clearing the last shell key may remove its whole section. Avoid
+            // accumulating a blank line on each subsequent clear/write cycle.
+            while (lines.Count > 0 && lines[lines.Count - 1].Length == 0) lines.RemoveAt(lines.Count - 1);
             if (lines.Count > 0 && lines[lines.Count - 1].Length != 0) lines.Add("");
             lines.Add("[.ShellClassInfo]");
             lines.Add("InfoTip=" + note);
@@ -87,10 +108,11 @@ internal sealed class NoteStore
                 if (Tip.IsMatch(lines[i])) lines.RemoveAt(i);
             if (note.Length != 0) lines.Insert(nameIndex + 1, "InfoTip=" + note);
         }
-        if (before == null && note.Length == 0) return;
         var encoding = new UnicodeEncoding(false, true);
         byte[] updated = encoding.GetPreamble().Concat(encoding.GetBytes(string.Join("\r\n", lines).TrimEnd('\r', '\n') + "\r\n")).ToArray();
+        if (updated.Length > 260000) throw new IOException("desktop.ini 过大，无法安全写入备注。");
         FileAttributes previous = before == null ? 0 : File.GetAttributes(path);
+        FileAttributes folderAttributes = File.GetAttributes(folder);
         ReplaceFile(path, updated, delegate
         {
             byte[] latest = IniBytes(path);
@@ -98,8 +120,22 @@ internal sealed class NoteStore
                 throw new IOException("文件夹设置已更新。请刷新并重试。");
         });
         File.SetAttributes(path, (previous & ~FileAttributes.Normal) | FileAttributes.Hidden | FileAttributes.System);
-        File.SetAttributes(folder, File.GetAttributes(folder) | FileAttributes.System);
-        SHChangeNotify(0x00002000, 0x0005, folder, IntPtr.Zero);
+        // UPDATEITEM alone refreshes the row but Explorer can still reuse its old
+        // desktop.ini cache. Publish the same value via the shell before a quick
+        // editor exits. Keep atomic UTF-16 storage and the conflict check above.
+        var settings = new FolderSettings {
+            Size = Marshal.SizeOf(typeof(FolderSettings)), Mask = 4, // FCSM_INFOTIP
+            Tip = note.Length == 0 ? null : note, TipLength = note.Length + 1
+        };
+        int hr = SHGetSetFolderCustomSettings(ref settings, folder, 2); // FCS_FORCEWRITE
+        // The shell can remove an existing system attribute when it marks a
+        // folder as customized. Preserve the original flags.
+        var attributes = File.GetAttributes(folder);
+        var required = attributes | FileAttributes.ReadOnly | (folderAttributes & FileAttributes.System);
+        if (attributes != required) File.SetAttributes(folder, required);
+        SHChangeNotify(0x00002000, 0x1005, folder, IntPtr.Zero); // UPDATEITEM, PATHW | FLUSH
+        if (FolderNote(folder) != note) throw new IOException("写入后备注不一致，请刷新并检查 desktop.ini。");
+        if (hr < 0) throw new IOException("备注已写入，但资源管理器未完成同步，请刷新后重试。");
     }
 
     private static bool IsShell(string section)
@@ -152,6 +188,26 @@ internal sealed class NoteStore
             if (File.Exists(temp)) File.Delete(temp);
         }
     }
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct FolderSettings
+    {
+        public int Size, Mask;
+        public IntPtr ViewId, WebTemplate;
+        public int WebTemplateLength;
+        public IntPtr WebTemplateVersion;
+        public string Tip;
+        public int TipLength;
+        public IntPtr ClassId;
+        public int Flags;
+        public IntPtr Icon;
+        public int IconLength, IconIndex;
+        public IntPtr Logo;
+        public int LogoLength;
+    }
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+    private static extern int SHGetSetFolderCustomSettings(ref FolderSettings settings, string folder, int mode);
 
     [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
     private static extern void SHChangeNotify(int change, uint flags, string path, IntPtr reserved);

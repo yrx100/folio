@@ -7,6 +7,7 @@ import { cn } from '@/lib/utils';
 import { BrandMark } from './BrandMark';
 import { FileGlyph } from './FileGlyph';
 import { ModelSettingsForm } from './ModelSettingsForm';
+import { CommentColumnChip } from './CommentColumnChip';
 import { TitleBar } from './TitleBar';
 import { Button } from './ui/button';
 
@@ -41,9 +42,18 @@ export function QuickEdit({ boot }: { boot: BootPayload }) {
   }, [original, text]);
 
   useEffect(() => {
+    if (!loaded || showSettings || document.querySelector('dialog[open]')) return;
+    textareaRef.current?.focus();
+    textareaRef.current?.select();
+  }, [loaded, showSettings]);
+
+  useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        if (showSettings) setShowSettings(false);
+      if (e.key === 'Escape' && !document.querySelector('dialog[open]')) {
+        if (showSettings) {
+          resumeAi.current = false;
+          setShowSettings(false);
+        }
         else rpc('close');
       }
     };
@@ -67,6 +77,8 @@ export function QuickEdit({ boot }: { boot: BootPayload }) {
   }
 
   async function startAi() {
+    if (working || !loaded) return;
+    setWorking('checking');
     try {
       const profile = await rpc<ModelProfiles>('getSettings');
       if (profile.ready) await generate();
@@ -76,6 +88,8 @@ export function QuickEdit({ boot }: { boot: BootPayload }) {
       }
     } catch (err: any) {
       setError(err.message || String(err));
+    } finally {
+      setWorking('');
     }
   }
 
@@ -84,8 +98,9 @@ export function QuickEdit({ boot }: { boot: BootPayload }) {
     setWorking('saving');
     setError('');
     try {
-      await rpc('save', { path: root, original, value: text });
-      setOriginal(text);
+      const saved = await rpc<string>('save', { path: root, original, value: text });
+      setOriginal(saved);
+      setText(saved);
       await rpc('close');
     } catch (err: any) {
       setError(err.message || String(err));
@@ -95,6 +110,7 @@ export function QuickEdit({ boot }: { boot: BootPayload }) {
 
   return (
     <div className="grid h-full grid-rows-[40px_minmax(0,1fr)] bg-canvas">
+      {dir && <CommentColumnChip path={root} quick onError={(err) => setError(err.message)} />}
       <TitleBar quick>
         <div className="inline-flex items-center gap-2 text-[12.5px] text-ink-secondary">
           <BrandMark size={18} />
@@ -105,7 +121,7 @@ export function QuickEdit({ boot }: { boot: BootPayload }) {
       </TitleBar>
 
       {showSettings ? (
-        <section className="min-h-0 overflow-auto px-5 pb-5 pt-4">
+        <section className="flex min-h-0 flex-col overflow-hidden px-5 pb-5 pt-4">
           <ModelSettingsForm
             onCancel={() => {
               resumeAi.current = false;
@@ -179,7 +195,6 @@ export function QuickEdit({ boot }: { boot: BootPayload }) {
           <textarea
             id="quick-note-box"
             ref={textareaRef}
-            autoFocus
             value={text}
             disabled={!loaded || Boolean(working)}
             maxLength={limit}

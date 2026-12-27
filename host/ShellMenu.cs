@@ -5,6 +5,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
+using System.Security.Principal;
 using System.Text;
 using System.Threading;
 using Microsoft.Win32;
@@ -63,7 +64,7 @@ internal static class ShellMenu
             nativeMachine == 0x8664; // IMAGE_FILE_MACHINE_AMD64
     }
 
-    static bool ManagePackage(string action, string executable)
+    static bool ManagePackage(string action, string executable, bool verifyInParent = false)
     {
         string script;
         using (var reader = new StreamReader(Start.Resource("ManagePackage.ps1")))
@@ -81,6 +82,7 @@ internal static class ShellMenu
         };
         command.EnvironmentVariables["FOLIO_MENU_ACTION"] = action;
         command.EnvironmentVariables["FOLIO_MENU_DIRECTORY"] = Path.GetDirectoryName(executable);
+        command.EnvironmentVariables["FOLIO_MENU_VERIFY_IN_PARENT"] = verifyInParent ? "1" : "0";
         using (var process = Process.Start(command))
         {
             var output = process.StandardOutput.ReadToEndAsync();
@@ -91,8 +93,14 @@ internal static class ShellMenu
                 catch (InvalidOperationException) { /* The process exited after the wait. */ }
                 throw new IOException("等待资源管理器扩展注册超时。");
             }
-            if (process.ExitCode != 0) throw new IOException(error.Result.Trim());
-            return output.Result.Trim() == "modern";
+            if (process.ExitCode != 0)
+            {
+                Debug.WriteLine(error.Result);
+                throw new IOException("无法更新一级菜单，请检查安装文件和系统权限。");
+            }
+            string result = output.Result.Trim();
+            if (result == "elevation") throw new Win32Exception(740);
+            return result == "modern";
         }
     }
 
@@ -110,7 +118,50 @@ internal static class ShellMenu
         return Paths.All(entry => Owns(entry.Key, entry.Value, executable, true)) ? "classic" : "off";
     }
 
-    internal static string Set(bool enabled, string executable)
+    // Only register the packaged commands in the elevated child. The parent
+    // owns the mutex, HKCU classic verbs and post-install verification.
+    internal static bool ElevatedInstall(string executable, string sid, bool repair)
+    {
+        var user = WindowsIdentity.GetCurrent();
+        if (user.User.Value != sid || !new WindowsPrincipal(user).IsInRole(WindowsBuiltInRole.Administrator))
+            return false;
+        return ManagePackage(repair ? "repair" : "register", executable, true);
+    }
+
+    static bool Register(string executable, bool repair, bool interactive)
+    {
+        try { return ManagePackage(repair ? "repair" : "register", executable); }
+        catch (Win32Exception error)
+        {
+            if (error.NativeErrorCode != 740) throw;
+            if (!interactive) return false;
+        }
+        var options = new ProcessStartInfo {
+            FileName = executable, UseShellExecute = true, Verb = "runas",
+            Arguments = (repair ? "--repair-extension " : "--install-extension ") + WindowsIdentity.GetCurrent().User.Value
+        };
+        int exitCode;
+        try
+        {
+            using (var helper = Process.Start(options))
+            {
+                if (!helper.WaitForExit(65000)) throw new IOException("等待一级菜单注册超时，请重新检查菜单状态。");
+                exitCode = helper.ExitCode;
+            }
+        }
+        catch (Win32Exception error)
+        {
+            if (error.NativeErrorCode != 1223) throw;
+            throw new IOException("未授权注册一级菜单。仍可通过「显示更多选项」修改备注。");
+        }
+        // The current user's Explorer is the consumer. A package can be fully
+        // registered there before the elevated helper can activate its verbs.
+        if (ManagePackage("status", executable)) return true;
+        if (exitCode != 0) throw new IOException("一级菜单注册失败，请使用当前用户的管理员权限或安装已签名版本。");
+        return false;
+    }
+
+    internal static string Set(bool enabled, string executable, bool repair = false, bool interactive = true)
     {
         using (var mutex = new Mutex(false, @"Local\Folio.ExplorerMenu"))
         {
@@ -129,10 +180,12 @@ internal static class ShellMenu
                     return "off";
                 }
 
-                bool modern = supported &&
-                    File.Exists(Path.Combine(Path.GetDirectoryName(executable), "FolioExplorer.msix")) &&
-                    ModernAvailable("register", executable);
-                return modern ? "modern" : "classic";
+                if (!supported) return "classic";
+                if (!File.Exists(Path.Combine(Path.GetDirectoryName(executable), "FolioExplorer.msix")))
+                    throw new IOException("缺少一级菜单扩展，请使用完整的 Folio 安装包。");
+                if (Register(executable, repair, interactive)) return "modern";
+                if (interactive) throw new IOException("未能加载一级菜单，请在设置中重试。");
+                return "classic";
             }
             finally
             {

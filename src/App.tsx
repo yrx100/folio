@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   ArrowClockwise,
@@ -19,6 +19,7 @@ import {
   NotesMap,
   SettingsPage,
   SortMode,
+  ThemeMode,
   UiPreferences,
   UndoRecord,
 } from '@/types';
@@ -27,11 +28,15 @@ import {
   applyThemeToDocument,
   loadPreferences,
   pushRecentRoot,
+  resolveDarkTheme,
   savePreferences,
 } from '@/utils/prefs';
+import { animateThemeChange } from '@/utils/theme-transition';
 import { hasSeenGuide, showGuide } from '@/utils/guide';
 import { cn, SPRING_SNAPPY } from '@/lib/utils';
 import { BrandMark } from '@/components/BrandMark';
+import { BatchDialog, type Batch } from '@/components/BatchDialog';
+import { BatchSelection } from '@/components/BatchSelection';
 import { FileCards } from '@/components/FileCards';
 import { FileList } from '@/components/FileList';
 import { FolderHeader } from '@/components/FolderHeader';
@@ -46,9 +51,8 @@ import { ToastBar } from '@/components/ui/toast-bar';
 
 export function App({ boot }: { boot: BootPayload }) {
   const [prefs, setPrefs] = useState<UiPreferences>(() => loadPreferences());
-  const [isDark, setIsDark] = useState<boolean>(() =>
-    applyThemeToDocument(prefs.theme, prefs.accent, prefs.density)
-  );
+  const [isDark, setIsDark] = useState(() => resolveDarkTheme(prefs.theme));
+  const requestedTheme = useRef(prefs.theme);
 
   const [root, setRoot] = useState('');
   const [currentPath, setCurrentPath] = useState('');
@@ -59,10 +63,14 @@ export function App({ boot }: { boot: BootPayload }) {
   const [notes, setNotes] = useState<NotesMap>({});
 
   const [selectedItem, setSelectedItem] = useState<EntryItem | null>(null);
+  const [checked, setChecked] = useState<Set<string>>(new Set());
+  const [batch, setBatch] = useState<Batch | null>(null);
+  const [batchDirty, setBatchDirty] = useState(false);
   const [filter, setFilter] = useState<FilterMode>('all');
   const [sort, setSort] = useState<SortMode>('default');
   const [query, setQuery] = useState('');
   const [loading, setLoading] = useState(false);
+  const [readingNotes, setReadingNotes] = useState(false);
   const [toast, setToast] = useState<{ text: string; isError: boolean }>({ text: '', isError: false });
   const [undo, setUndo] = useState<UndoRecord | null>(null);
 
@@ -81,7 +89,8 @@ export function App({ boot }: { boot: BootPayload }) {
   const [inlineDraft, setInlineDraft] = useState('');
   const [inlineOriginal, setInlineOriginal] = useState('');
 
-  // Folder header inline dirty flag
+  // Only one editor may own the active note at a time.
+  const [folderEditing, setFolderEditing] = useState(false);
   const [folderInlineDirty, setFolderInlineDirty] = useState(false);
 
   // AI generation & proposal review state
@@ -96,16 +105,21 @@ export function App({ boot }: { boot: BootPayload }) {
 
   const epochRef = useRef(0);
   const fetchIdRef = useRef(0);
+  const readTickets = useRef(new Map<string, symbol>());
+  const saving = useRef(false);
   const dirtyRef = useRef(false);
   const aiAfterSettingsRef = useRef<EntryItem | null>(null);
+  const batchAfterSettingsRef = useRef<Batch | null>(null);
 
   const directory = useMemo(() => (currentPath ? folderItem(currentPath) : null), [currentPath]);
   const activeTarget = selectedItem ?? directory;
   const items = lists[currentPath] || [];
 
-  // Sync theme, accent, density
-  useEffect(() => {
+  useLayoutEffect(() => {
     setIsDark(applyThemeToDocument(prefs.theme, prefs.accent, prefs.density));
+  }, [prefs.theme, prefs.accent, prefs.density]);
+
+  useEffect(() => {
     savePreferences(prefs);
   }, [prefs]);
 
@@ -119,6 +133,12 @@ export function App({ boot }: { boot: BootPayload }) {
 
   function updatePrefs(patch: Partial<UiPreferences>) {
     setPrefs((prev) => ({ ...prev, ...patch }));
+  }
+
+  function changeTheme(theme: ThemeMode, event: React.MouseEvent<HTMLButtonElement>) {
+    if (theme === requestedTheme.current) return;
+    requestedTheme.current = theme;
+    animateThemeChange(resolveDarkTheme(theme), event, () => updatePrefs({ theme }));
   }
 
   function showNotice(text: string) {
@@ -158,7 +178,7 @@ export function App({ boot }: { boot: BootPayload }) {
     !aiGeneratingPath;
   const inlineDirty = Boolean(inlineItem) && inlineDraft !== inlineOriginal;
   const proposalDirty = Boolean(aiProposal);
-  const isDirty = folderInlineDirty || inspectorDirty || inlineDirty || proposalDirty;
+  const isDirty = folderInlineDirty || inspectorDirty || inlineDirty || proposalDirty || batchDirty;
 
   useEffect(() => {
     dirtyRef.current = isDirty;
@@ -172,16 +192,21 @@ export function App({ boot }: { boot: BootPayload }) {
   }, [toast.text]);
 
   function confirmLeave(): boolean {
-    if (aiGeneratingPath) return false;
+    if (working || saving.current || batch) return false;
     return !dirtyRef.current || window.confirm('放弃当前尚未保存的备注修改？');
   }
 
   function resetEditors() {
+    fetchIdRef.current++;
     setInlineItem(null);
     setInlineDraft('');
     setInlineOriginal('');
     setAiProposal(null);
     setInspectorError('');
+    // Discard must also reset the visible draft when the path stays the same.
+    setInspectorOriginal(activeSavedNote ?? '');
+    setInspectorDraft(activeSavedNote ?? '');
+    setFolderEditing(false);
     setFolderInlineDirty(false);
     dirtyRef.current = false;
   }
@@ -189,8 +214,16 @@ export function App({ boot }: { boot: BootPayload }) {
   async function loadNotesForPaths(dirPath: string, paths: string[], version: number) {
     for (let i = 0; i < paths.length; i += 90) {
       if (epochRef.current !== version) return;
-      const chunk = await rpc<NotesMap>('notes', { path: dirPath, paths: paths.slice(i, i + 90) });
+      const group = paths.slice(i, i + 90);
+      const ticket = Symbol();
+      for (const path of group) readTickets.current.set(path, ticket);
+      const chunk = await rpc<NotesMap>('notes', { path: dirPath, paths: group });
       if (epochRef.current === version) {
+        // A window activation read can finish after a save or a newer read.
+        for (const path of group) {
+          if (readTickets.current.get(path) !== ticket) delete chunk[path];
+          else readTickets.current.delete(path);
+        }
         setNotes((prev) => ({ ...prev, ...chunk }));
       }
     }
@@ -199,8 +232,11 @@ export function App({ boot }: { boot: BootPayload }) {
   async function openDir(targetPath: string, asNewRoot = false, force = false) {
     if (!targetPath || (!force && !confirmLeave())) return;
     const version = ++epochRef.current;
+    readTickets.current.clear();
+    setChecked(new Set());
     resetEditors();
     setLoading(true);
+    setReadingNotes(true);
     setUndo(null);
     if (asNewRoot) {
       setRoot(targetPath);
@@ -229,6 +265,8 @@ export function App({ boot }: { boot: BootPayload }) {
         setLoading(false);
         showError(err);
       }
+    } finally {
+      if (epochRef.current === version) setReadingNotes(false);
     }
   }
 
@@ -262,6 +300,7 @@ export function App({ boot }: { boot: BootPayload }) {
 
   function startWalkthrough() {
     if (!guideRef.current?.isActive()) {
+      setSidebarOpen(true);
       guideRef.current = showGuide(Boolean(currentPath), pickWorkspace);
     }
   }
@@ -279,7 +318,7 @@ export function App({ boot }: { boot: BootPayload }) {
 
   useEffect(() => {
     return onHostEvent(async (data) => {
-      if (data.event !== 'activate' || !currentPath || dirtyRef.current || aiGeneratingPath) return;
+      if (data.event !== 'activate' || !currentPath || batch || dirtyRef.current || working || saving.current) return;
       const version = epochRef.current;
       const currentItems = lists[currentPath] || [];
       const paths = [currentPath, ...currentItems.filter((i) => !i.link).map((i) => i.path)];
@@ -289,7 +328,7 @@ export function App({ boot }: { boot: BootPayload }) {
         showError(err);
       }
     });
-  }, [currentPath, lists, aiGeneratingPath]);
+  }, [currentPath, lists, working, batch]);
 
   useEffect(() => {
     const dialog = settingsDialogRef.current;
@@ -324,6 +363,7 @@ export function App({ boot }: { boot: BootPayload }) {
   async function refreshSingleNote(item: EntryItem): Promise<string> {
     const id = ++fetchIdRef.current;
     const version = epochRef.current;
+    readTickets.current.delete(item.path);
     const result = await rpc<NotesMap>('notes', { path: item.path, paths: [item.path] });
     if (id !== fetchIdRef.current || version !== epochRef.current) {
       throw new Error('__stale__');
@@ -342,13 +382,19 @@ export function App({ boot }: { boot: BootPayload }) {
   }
 
   async function openInInspector(item: EntryItem) {
-    if (item.link) return;
-    if (activeTarget?.path !== item.path && !confirmLeave()) return;
+    if (item.link || working || saving.current) return;
+    if (activeTarget?.path === item.path && (inspectorDirty || aiProposal)) {
+      updatePrefs({ inspectorOpen: true });
+      setInspectorFocusNonce(n => n + 1);
+      return;
+    }
+    if (!confirmLeave()) return;
     resetEditors();
     setSelectedItem(item.path === currentPath ? null : item);
     updatePrefs({ inspectorOpen: true });
     try {
       const fresh = await refreshSingleNote(item);
+      if (dirtyRef.current) return;
       setInspectorOriginal(fresh);
       setInspectorDraft(fresh);
       setInspectorFocusNonce((n) => n + 1);
@@ -372,17 +418,30 @@ export function App({ boot }: { boot: BootPayload }) {
     }
   }
 
-  async function saveNoteForItem(item: EntryItem, value: string, original: string, fromAi = false) {
-    if (working) return;
-    setWorking(true);
-    setInspectorError('');
+  async function persistNote(item: EntryItem, value: string, original: string) {
+    if (saving.current) throw new Error('正在保存，请稍候。');
+    saving.current = true;
+    fetchIdRef.current++;
     try {
       const saved = await rpc<string>('save', { path: item.path, value, original });
+      readTickets.current.delete(item.path);
       setNotes((prev) => ({ ...prev, [item.path]: saved }));
       if (item.path === activeTarget?.path) {
         setInspectorOriginal(saved);
         setInspectorDraft(saved);
       }
+      return saved;
+    } finally {
+      saving.current = false;
+    }
+  }
+
+  async function saveNoteForItem(item: EntryItem, value: string, original: string, fromAi = false) {
+    if (working || saving.current) return false;
+    setWorking(true);
+    setInspectorError('');
+    try {
+      const saved = await persistNote(item, value, original);
       if (fromAi && saved !== original) {
         setUndo({ item, previous: original, saved });
       } else if (undo?.item.path === item.path) {
@@ -392,11 +451,12 @@ export function App({ boot }: { boot: BootPayload }) {
       setAiProposal(null);
       dirtyRef.current = false;
       showNotice(`已保存「${item.name}」的备注`);
+      return true;
     } catch (err: any) {
       const message = err?.message || String(err);
       setInspectorError(message);
       showError(err);
-      throw err;
+      return false;
     } finally {
       setWorking(false);
     }
@@ -404,16 +464,19 @@ export function App({ boot }: { boot: BootPayload }) {
 
   async function startAiForItem(item: EntryItem) {
     if (item.link || working || aiGeneratingPath) return;
-    if (activeTarget?.path !== item.path && !confirmLeave()) return;
+    if ((!aiProposal || activeTarget?.path !== item.path) && !confirmLeave()) return;
     resetEditors();
     setSelectedItem(item.path === currentPath ? null : item);
     updatePrefs({ inspectorOpen: true });
 
     try {
       const fresh = await refreshSingleNote(item);
+      if (dirtyRef.current) return;
       setInspectorOriginal(fresh);
       setInspectorDraft(fresh);
+      const request = fetchIdRef.current;
       const profile = await rpc<ModelProfiles>('getSettings');
+      if (request !== fetchIdRef.current || saving.current || dirtyRef.current) return;
       if (!profile.ready) {
         aiAfterSettingsRef.current = item;
         setSettingsPage('models');
@@ -445,19 +508,10 @@ export function App({ boot }: { boot: BootPayload }) {
   }
 
   async function undoAiSave() {
-    if (!undo || working) return;
+    if (!undo || working || !confirmLeave()) return;
     setWorking(true);
     try {
-      const restored = await rpc<string>('save', {
-        path: undo.item.path,
-        value: undo.previous,
-        original: undo.saved,
-      });
-      setNotes((prev) => ({ ...prev, [undo.item.path]: restored }));
-      if (activeTarget?.path === undo.item.path) {
-        setInspectorOriginal(restored);
-        setInspectorDraft(restored);
-      }
+      await persistNote(undo.item, undo.previous, undo.saved);
       showNotice(`已撤销「${undo.item.name}」的 AI 备注`);
       setUndo(null);
     } catch (err) {
@@ -474,6 +528,7 @@ export function App({ boot }: { boot: BootPayload }) {
 
   function closeSettings() {
     aiAfterSettingsRef.current = null;
+    batchAfterSettingsRef.current = null;
     setSettingsOpen(false);
   }
 
@@ -525,9 +580,51 @@ export function App({ boot }: { boot: BootPayload }) {
     return copy;
   }, [items, notes, filter, query, sort]);
 
+  const editable = useMemo(() => visibleItems.filter(item => !item.link && typeof notes[item.path] === 'string'),
+    [visibleItems, notes]);
+  const selected = editable.filter(item => checked.has(item.path));
+  const selection = {
+    checked,
+    toggle: (item: EntryItem) => setChecked(prev => {
+      const next = new Set(prev);
+      if (!next.delete(item.path)) next.add(item.path);
+      return next;
+    }),
+  };
+
+  function toggleAll() {
+    if (readingNotes) return;
+    setChecked(selected.length === editable.length ? new Set() : new Set(editable.map(item => item.path)));
+  }
+
+  async function startBatch(mode: Batch['mode']) {
+    if (isDirty || working || batch) return;
+    const targets = mode === 'clear' ? selected.filter(item => notes[item.path]) : selected;
+    if (!targets.length) return;
+    resetEditors();
+    if (mode === 'ai') {
+      setWorking(true);
+      try {
+        const profile = await rpc<ModelProfiles>('getSettings');
+        if (!profile.ready) {
+          batchAfterSettingsRef.current = { mode, items: targets, notes };
+          openSettings('models');
+          return;
+        }
+      } catch (err) {
+        showError(err);
+        return;
+      } finally {
+        setWorking(false);
+      }
+    }
+    setUndo(null);
+    setBatch({ mode, items: targets, notes });
+  }
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (guideRef.current?.isActive()) return;
+      if (guideRef.current?.isActive() || batch || (!settingsOpen && document.querySelector('dialog[open]'))) return;
 
       const targetEl = e.target as HTMLElement | null;
       const inEditable =
@@ -535,6 +632,13 @@ export function App({ boot }: { boot: BootPayload }) {
         targetEl?.tagName === 'TEXTAREA' ||
         targetEl?.tagName === 'SELECT';
 
+      if (!settingsOpen && currentPath && (!inEditable || targetEl?.matches('input[type=checkbox]')) &&
+          e.ctrlKey && e.key.toLowerCase() === 'a') {
+        e.preventDefault();
+        if (readingNotes) showNotice('正在读取备注，请稍后再全选。');
+        else setChecked(new Set(editable.map(item => item.path)));
+        return;
+      }
       if (e.ctrlKey && e.key.toLowerCase() === 'f' && !settingsOpen && currentPath) {
         e.preventDefault();
         searchRef.current?.focus();
@@ -552,6 +656,8 @@ export function App({ boot }: { boot: BootPayload }) {
         return;
       }
       if (e.ctrlKey && e.key.toLowerCase() === 's' && !settingsOpen) {
+        e.preventDefault();
+        if (working || saving.current) return;
         if (inlineItem && inlineDirty) {
           e.preventDefault();
           saveNoteForItem(inlineItem, inlineDraft, inlineOriginal);
@@ -583,6 +689,9 @@ export function App({ boot }: { boot: BootPayload }) {
         } else if (aiProposal) {
           e.preventDefault();
           setAiProposal(null);
+        } else if (checked.size) {
+          e.preventDefault();
+          setChecked(new Set());
         } else if (query) {
           e.preventDefault();
           setQuery('');
@@ -613,6 +722,11 @@ export function App({ boot }: { boot: BootPayload }) {
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [
+    checked,
+    batch,
+    working,
+    editable,
+    readingNotes,
     settingsOpen,
     currentPath,
     prefs.inspectorOpen,
@@ -671,7 +785,7 @@ export function App({ boot }: { boot: BootPayload }) {
           openSettings('models');
         }}
         onStartTour={startWalkthrough}
-        onToggleTheme={() => updatePrefs({ theme: isDark ? 'light' : 'dark' })}
+        onToggleTheme={(event) => changeTheme(resolveDarkTheme(requestedTheme.current) ? 'light' : 'dark', event)}
       />
 
       <main className="flex min-h-0 min-w-0 flex-col bg-canvas">
@@ -802,6 +916,14 @@ export function App({ boot }: { boot: BootPayload }) {
                 totalCount={stats.all}
                 directoryNote={notes[currentPath]}
                 working={working}
+                editing={folderEditing}
+                onEditingChange={(next) => {
+                  if (next) {
+                    if (!confirmLeave()) return;
+                    resetEditors();
+                  }
+                  setFolderEditing(next);
+                }}
                 onSaveFolderNote={(val, orig) => saveNoteForItem(directory!, val, orig)}
                 onStartFolderAi={() => directory && startAiForItem(directory)}
                 onOpenFolderInInspector={() => directory && openInInspector(directory)}
@@ -820,6 +942,7 @@ export function App({ boot }: { boot: BootPayload }) {
                 onFilterChange={(next) => {
                   if (!confirmLeave()) return;
                   resetEditors();
+                  setChecked(new Set());
                   setFilter(next);
                   setSelectedItem(null);
                   if (scrollRef.current) scrollRef.current.scrollTop = 0;
@@ -829,13 +952,26 @@ export function App({ boot }: { boot: BootPayload }) {
                 onQueryChange={(next) => {
                   if (inlineItem && !confirmLeave()) return;
                   if (inlineItem) resetEditors();
+                  setChecked(new Set());
                   setQuery(next);
                   if (scrollRef.current) scrollRef.current.scrollTop = 0;
                 }}
               />
 
+              <BatchSelection
+                count={selected.length}
+                total={editable.length}
+                reading={readingNotes}
+                noted={selected.filter(item => notes[item.path]).length}
+                list={prefs.view === 'list'}
+                disabled={working || isDirty}
+                onToggleAll={toggleAll}
+                onCancel={() => setChecked(new Set())}
+                onStart={startBatch}
+              />
               {prefs.view === 'list' ? (
                 <FileList
+                  selection={selection}
                   items={visibleItems}
                   notes={notes}
                   selectedPath={selectedItem?.path ?? null}
@@ -866,6 +1002,7 @@ export function App({ boot }: { boot: BootPayload }) {
                 />
               ) : (
                 <FileCards
+                  selection={selection}
                   items={visibleItems}
                   notes={notes}
                   selectedPath={selectedItem?.path ?? null}
@@ -932,7 +1069,7 @@ export function App({ boot }: { boot: BootPayload }) {
                     savedNote={activeSavedNote}
                     draft={inspectorDraft}
                     dirty={inspectorDirty}
-                    working={working}
+                    working={working || folderEditing || !!inlineItem}
                     aiGenerating={Boolean(aiGeneratingPath && aiGeneratingPath === activeTarget?.path)}
                     aiProposal={
                       aiProposal && activeTarget && aiProposal.path === activeTarget.path ? aiProposal : null
@@ -984,7 +1121,15 @@ export function App({ boot }: { boot: BootPayload }) {
         )}
       </main>
 
-      {/* Watermelon / BoardUI Floating Toast Stack */}
+      {batch && (
+        <BatchDialog batch={batch} onSave={persistNote} onDirty={setBatchDirty} onClose={done => {
+          setBatch(null);
+          setBatchDirty(false);
+          if (done) setChecked(new Set());
+          // Refresh external edits (including conflicts) made during review.
+          loadNotesForPaths(currentPath, batch.items.map(item => item.path), epochRef.current).catch(showError);
+        }} />
+      )}
       <ToastBar
         message={toast.text}
         isError={toast.isError}
@@ -1003,16 +1148,23 @@ export function App({ boot }: { boot: BootPayload }) {
         onClick={(e) => {
           if (e.target === settingsDialogRef.current) closeSettings();
         }}
-        className="folio-dialog m-auto h-[min(568px,90vh)] w-[min(744px,92vw)] overflow-hidden rounded-[18px] border border-border-subtle bg-canvas p-0 text-ink shadow-lg"
+        className="folio-dialog m-auto h-[min(680px,90vh)] w-[min(744px,92vw)] overflow-hidden rounded-[18px] border border-border-subtle bg-canvas p-0 text-ink shadow-lg"
       >
         {settingsOpen && (
           <SettingsDialog
             page={settingsPage}
             prefs={prefs}
             onNavigate={setSettingsPage}
+            onChangeTheme={changeTheme}
             onUpdatePrefs={updatePrefs}
             onClose={closeSettings}
             onSaveModels={async (profiles) => {
+              if (batchAfterSettingsRef.current && profiles.ready) {
+                setUndo(null);
+                setBatch(batchAfterSettingsRef.current);
+                closeSettings();
+                return;
+              }
               const pending = aiAfterSettingsRef.current;
               if (!pending || !profiles.ready) return;
               aiAfterSettingsRef.current = null;

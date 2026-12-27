@@ -1,12 +1,13 @@
 import { AccentTone, DensityMode, ThemeMode, UiPreferences, ViewMode } from '../types';
 import { rpc } from '../bridge';
 
-const STORAGE_KEY = 'folio.ui.prefs.v4';
+const STORAGE_KEY = 'folio.ui.prefs.v5';
+const PREVIOUS_KEY = 'folio.ui.prefs.v4';
 const LEGACY_KEYS = ['folio.ui.prefs.v3', 'folio.ui.prefs.v2'];
 
 const DEFAULT_PREFS: UiPreferences = {
   theme: 'light',
-  accent: 'blue',
+  accent: 'ink',
   density: 'comfortable',
   view: 'list',
   inspectorOpen: true,
@@ -23,17 +24,18 @@ function parseAccent(value: unknown): AccentTone {
   ) {
     return value;
   }
-  return 'blue';
+  return 'ink';
 }
 
 export function loadPreferences(): UiPreferences {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const current = localStorage.getItem(STORAGE_KEY);
+    const raw = current ?? localStorage.getItem(PREVIOUS_KEY);
     if (raw) {
       const parsed = JSON.parse(raw);
       const theme: ThemeMode =
         parsed.theme === 'dark' || parsed.theme === 'system' || parsed.theme === 'light' ? parsed.theme : 'light';
-      const accent = parseAccent(parsed.accent);
+      const accent = !current && parsed.accent === 'blue' ? 'ink' : parseAccent(parsed.accent);
       const density: DensityMode = parsed.density === 'compact' ? 'compact' : 'comfortable';
       const view: ViewMode = parsed.view === 'cards' ? 'cards' : 'list';
       const inspectorOpen = typeof parsed.inspectorOpen === 'boolean' ? parsed.inspectorOpen : true;

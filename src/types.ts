@@ -8,6 +8,8 @@ export interface ServiceProfile {
 
 export interface ModelProfiles {
   active: ServiceId;
+  prompt: string;
+  defaultPrompt: string;
   ready: boolean;
   profiles: Record<ServiceId, ServiceProfile>;
 }

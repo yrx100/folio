@@ -16,7 +16,9 @@ interface FolderHeaderProps {
   totalCount: number;
   directoryNote: string | null | undefined;
   working: boolean;
-  onSaveFolderNote: (value: string, original: string) => Promise<void>;
+  editing: boolean;
+  onEditingChange: (editing: boolean) => void;
+  onSaveFolderNote: (value: string, original: string) => Promise<boolean>;
   onStartFolderAi: () => void;
   onOpenFolderInInspector: () => void;
   onLocateFolder: () => void;
@@ -33,6 +35,8 @@ export function FolderHeader({
   totalCount,
   directoryNote,
   working,
+  editing,
+  onEditingChange: setEditing,
   onSaveFolderNote,
   onStartFolderAi,
   onOpenFolderInInspector,
@@ -40,7 +44,6 @@ export function FolderHeader({
   onError,
   onInlineDirtyChange,
 }: FolderHeaderProps) {
-  const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState('');
   const [original, setOriginal] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
@@ -76,12 +79,9 @@ export function FolderHeader({
   async function commitEdit(e?: React.FormEvent) {
     e?.preventDefault();
     if (working) return;
-    try {
-      await onSaveFolderNote(draft, original);
+    if (await onSaveFolderNote(draft, original)) {
       setEditing(false);
       onInlineDirtyChange(false);
-    } catch {
-      // Error surfaced via parent toast
     }
   }
 
@@ -168,11 +168,17 @@ export function FolderHeader({
             <input
               ref={inputRef}
               value={draft}
+              disabled={working}
               maxLength={200}
               placeholder="输入当前文件夹的一句话说明…"
               aria-label="当前文件夹备注"
               onChange={(e) => setDraft(e.target.value)}
               onKeyDown={(e) => {
+                if (e.ctrlKey && e.key.toLowerCase() === 's') {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  commitEdit();
+                }
                 if (e.key === 'Escape') {
                   e.stopPropagation();
                   cancelEdit();

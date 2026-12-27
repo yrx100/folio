@@ -24,12 +24,29 @@ internal static class Start
     {
         System.Net.ServicePointManager.SecurityProtocol = System.Net.SecurityProtocolType.Tls12;
         Application.EnableVisualStyles();
-        if (args.Length == 1 && (args[0] == "--register-menu" || args[0] == "--remove-menu"))
+        if (args.Length == 2 && (args[0] == "--install-extension" || args[0] == "--repair-extension"))
         {
-            try { ShellMenu.Set(args[0] == "--register-menu", Application.ExecutablePath); }
+            try
+            {
+                if (!ShellMenu.ElevatedInstall(Application.ExecutablePath, args[1], args[0] == "--repair-extension"))
+                    Environment.ExitCode = 1;
+            }
+            catch (Exception) { Environment.ExitCode = 1; }
+            return;
+        }
+        if (args.Length == 1 && (args[0] == "--register-menu" || args[0] == "--register-menu-silent" || args[0] == "--remove-menu"))
+        {
+            bool silent = args[0] == "--register-menu-silent";
+            try
+            {
+                string status = ShellMenu.Set(args[0] != "--remove-menu", Application.ExecutablePath, false, !silent);
+                if (status == "classic" && Environment.OSVersion.Version.Build >= 22000) Environment.ExitCode = 2;
+            }
             catch (Exception error)
             {
                 Console.Error.WriteLine(error.Message);
+                if (!silent && args[0] == "--register-menu")
+                    MessageBox.Show(error.Message + "\r\n可在「设置 → 资源管理器」中修复一级菜单。", "Folio");
                 Environment.ExitCode = 1;
             }
             return;
@@ -96,10 +113,11 @@ internal sealed class Host : Form
     readonly Preferences preferences;
     readonly bool quick;
     readonly string quickPath;
+    readonly IntPtr launchWindow;
     CoreWebView2Controller controller;
     CoreWebView2 web;
     CancellationTokenSource send;
-    bool dirty, picking, disposed, isDark;
+    bool dirty, picking, disposed, isDark, saving;
     FormWindowState lastState;
 
     [StructLayout(LayoutKind.Sequential)]
@@ -133,6 +151,12 @@ internal sealed class Host : Form
     [DllImport("user32.dll")]
     static extern bool IsZoomed(IntPtr hwnd);
 
+    [DllImport("user32.dll")]
+    static extern bool IsIconic(IntPtr hwnd);
+
+    [DllImport("user32.dll")]
+    static extern IntPtr GetForegroundWindow();
+
     int SystemMetricForWindow(int index)
     {
         try
@@ -157,12 +181,11 @@ internal sealed class Host : Form
             int corner = 2; // DWMWCP_ROUND (Windows 11 rounded corners)
             DwmSetWindowAttribute(Handle, 33, ref corner, sizeof(int));
 
-            // COLORREF is 0x00BBGGRR: crisp hairline border matching theme
-            int borderColor = dark ? 0x002B2B2B : 0x00E4E4E4;
+            int borderColor = unchecked((int)0xFFFFFFFE); // DWMWA_COLOR_NONE
             DwmSetWindowAttribute(Handle, 34, ref borderColor, sizeof(int));
 
-            // Extend 1px top frame into client area so DWM keeps native shadow & rounded corners without a titlebar.
-            var margins = new Margins { left = 0, right = 0, top = 1, bottom = 0 };
+            // A glass strip in the WebView client can turn black on activation.
+            var margins = new Margins();
             DwmExtendFrameIntoClientArea(Handle, ref margins);
         }
         catch { }
@@ -176,6 +199,13 @@ internal sealed class Host : Form
 
     protected override void WndProc(ref Message m)
     {
+        if (m.Msg == 0x0086 && !IsIconic(m.HWnd)) // WM_NCACTIVATE
+        {
+            // Keep DWM activation and shadows without painting the stock frame.
+            m.LParam = new IntPtr(-1);
+            DefWndProc(ref m);
+            return;
+        }
         // WM_NCCALCSIZE: remove native titlebar while preserving Windows 10/11 invisible outer resize borders.
         if (m.Msg == 0x0083)
         {
@@ -219,6 +249,7 @@ internal sealed class Host : Form
         this.quick = quick;
         if (quick)
         {
+            launchWindow = GetForegroundWindow();
             quickPath = Path.GetFullPath(initial);
             if (!File.Exists(quickPath) && !Directory.Exists(quickPath))
                 throw new IOException("目标已移动或删除。");
@@ -257,6 +288,7 @@ internal sealed class Host : Form
         };
         FormClosing += (s, e) =>
         {
+            if (saving) { e.Cancel = true; return; }
             if (dirty && MessageBox.Show(this, "关闭窗口并放弃未保存的备注？", "未保存的备注", MessageBoxButtons.OKCancel) != DialogResult.OK)
                 e.Cancel = true;
         };
@@ -264,6 +296,7 @@ internal sealed class Host : Form
         {
             disposed = true;
             if (send != null) send.Cancel();
+            if (web != null) web.WebMessageReceived -= Receive;
             if (controller != null) controller.Close();
         };
     }
@@ -293,10 +326,24 @@ internal sealed class Host : Form
                     "Content-Type: text/html; charset=utf-8\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff");
             };
             web.NavigationStarting += (s, e) => { if (e.Uri != HomePage) e.Cancel = true; };
+            bool firstPage = true;
             web.NavigationCompleted += (s, e) =>
             {
                 if (!e.IsSuccess && e.WebErrorStatus != CoreWebView2WebErrorStatus.OperationCanceled)
                     MessageBox.Show(this, "首页加载失败：" + e.WebErrorStatus, Text);
+                // Explorer can restore its own focus while closing the menu.
+                // Activate once when ready, only if the user hasn't switched away.
+                if (firstPage && e.IsSuccess && quick && !disposed && WindowState != FormWindowState.Minimized)
+                {
+                    IntPtr foreground = GetForegroundWindow();
+                    if (foreground == launchWindow || foreground == Handle)
+                    {
+                        Activate();
+                        if (GetForegroundWindow() == Handle)
+                            controller.MoveFocus(CoreWebView2MoveFocusReason.Programmatic);
+                    }
+                }
+                firstPage = false;
             };
             web.NewWindowRequested += (s, e) => { e.Handled = true; };
             web.WebMessageReceived += Receive;
@@ -321,6 +368,7 @@ internal sealed class Host : Form
         public string url { get; set; }
         public string model { get; set; }
         public string key { get; set; }
+        public string prompt { get; set; }
     }
 
     async void Receive(object sender, CoreWebView2WebMessageReceivedEventArgs e)
@@ -380,10 +428,13 @@ internal sealed class Host : Form
                 return new { root, quick, dir = Directory.Exists(root), settings = preferences.Describe() };
             case "getSettings":
                 return preferences.Describe();
+            case "resetPrompt":
+                preferences.ResetPrompt();
+                return preferences.Describe();
             case "menu":
                 return await Task.Run(() => ShellMenu.Status(Application.ExecutablePath));
             case "setMenu":
-                return await Task.Run(() => ShellMenu.Set(q.value == "on", Application.ExecutablePath));
+                return await Task.Run(() => ShellMenu.Set(q.value == "on" || q.value == "repair", Application.ExecutablePath, q.value == "repair"));
             case "theme":
                 ApplyWindowChrome(q.value == "dark");
                 if (controller != null) controller.DefaultBackgroundColor = BackColor;
@@ -419,7 +470,7 @@ internal sealed class Host : Form
                 dirty = q.value == "1";
                 return null;
             case "settings":
-                preferences.Save(q.provider, q.url, q.model, q.key);
+                preferences.Save(q.provider, q.url, q.model, q.key, q.prompt);
                 return preferences.Describe();
             case "cancel":
                 if (send != null) send.Cancel();
@@ -451,31 +502,46 @@ internal sealed class Host : Form
                         try { result[p] = Read(Safe(p), files); }
                         catch (IOException) { result[p] = null; }
                         catch (UnauthorizedAccessException) { result[p] = null; }
+                        catch (DecoderFallbackException) { result[p] = null; }
                     }
                     return result;
                 });
             case "save":
+                if (saving) throw new IOException("正在保存，请稍候。");
                 bool dir = Directory.Exists(path);
                 string value = dir ? NoteStore.OneLine(q.value) : (q.value ?? "").Trim();
                 if (value.Length > (dir ? 200 : 2000)) throw new IOException("备注超出长度限制。");
-                SharedWrites.WithLock(() =>
+                saving = true;
+                try
                 {
-                    if (dir) NoteStore.SaveFolderNote(path, value, q.original);
-                    else
+                    await Task.Run(() => SharedWrites.WithLock(() =>
                     {
-                        if (Read(path, notes.FileNotes()) != q.original)
-                            throw new IOException("备注已更改，请刷新后重试。");
-                        notes.SaveFileNote(path, value);
-                    }
-                    return true;
-                });
-                dirty = false;
-                return value;
+                        Safe(path);
+                        if (dir) NoteStore.SaveFolderNote(path, value, q.original);
+                        else
+                        {
+                            if (Read(path, notes.FileNotes()) != q.original)
+                                throw new IOException("备注已更改，请刷新后重试。");
+                            notes.SaveFileNote(path, value);
+                        }
+                        return true;
+                    }));
+                    if (quick) dirty = false;
+                    return value;
+                }
+                finally { saving = false; }
             case "locate":
                 System.Diagnostics.Process.Start("explorer.exe", (Directory.Exists(path) ? "" : "/select,") + "\"" + path + "\"");
                 return null;
             case "commentColumn":
                 if (!Directory.Exists(path)) throw new IOException("请选择一个文件夹。");
+                if (quick)
+                {
+                    // The selected folder's own comment is shown in its parent.
+                    var parent = Directory.GetParent(path);
+                    if (parent == null || (q.value != "Check" && q.value != "Enable")) return null;
+                    path = parent.FullName;
+                }
                 ExplorerColumns.Action action;
                 if (!Enum.TryParse(q.value, out action) || !Enum.IsDefined(typeof(ExplorerColumns.Action), action))
                     throw new IOException("不支持的备注列操作。");
