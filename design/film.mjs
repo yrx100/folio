@@ -5,13 +5,15 @@ import { once } from 'node:events';
 import { mkdir, readFile } from 'node:fs/promises';
 import { openWindow } from '../tests/window.mjs';
 
-const fps = 48;
+const site = process.argv.includes('--site');
+const fps = site ? 36 : 48;
 const { version } = JSON.parse(await readFile('package.json', 'utf8'));
-const destination = 'dist/Folio-' + version + '-preview.mp4';
+const destination = site ? 'bin/site-preview.mp4' : 'dist/Folio-' + version + '-preview.mp4';
 await mkdir('dist', { recursive: true });
 const browser = await chromium.launch({ channel: 'msedge', headless: true, args: ['--disable-lcd-text'] });
 const { page, go, close } = await openWindow(browser, {
-  viewport: { width: 1280, height: 800 }, reducedMotion: 'no-preference', deviceScaleFactor: 1.5,
+  viewport: site ? { width: 1440, height: 900 } : { width: 1280, height: 800 },
+  reducedMotion: 'no-preference', deviceScaleFactor: 1.5,
 });
 const encoder = spawn('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'image2pipe', '-vcodec', 'png',
   '-framerate', String(fps), '-i', '-', '-an', '-c:v', 'libx264', '-preset', 'fast',
@@ -52,9 +54,10 @@ await page.addInitScript(() => {
 
 let frame = 0;
 let last;
-const frames = async seconds => {
+const frames = async (seconds, prepare) => {
   const count = Math.round(fps * seconds);
   for (let i = 0; i < count; i++) {
+    if (prepare) await prepare((i + 1) / count);
     await page.evaluate(ms => window.nextFrame(ms), frame * 1000 / fps);
     last = await page.screenshot({ caret: 'hide' });
     await send(last);
@@ -73,7 +76,7 @@ const assets = () => page.evaluate(async () => {
   await document.fonts.ready;
   await Promise.all(Array.from(document.images).filter(img => img.getClientRects().length).map(img => img.decode()));
 });
-try {
+async function releaseFilm() {
   await go();
   await until('.paper-plane');
   await assets();
@@ -116,11 +119,21 @@ try {
   await frames(.5);
   await hold(1.65);
   console.log('workspace', frame / fps);
+}
+try {
+  if (site) {
+    const { siteFilm } = await import('./site-film.mjs');
+    await siteFilm({ page, go, until, action, assets, frames, hold });
+  } else await releaseFilm();
   await close();
 } finally {
   encoder.stdin.end();
   await browser.close();
   const [code] = await encoded;
   if (code) throw new Error('ffmpeg failed with code ' + code);
+}
+if (site) {
+  const { copyFile } = await import('node:fs/promises');
+  await copyFile(destination, 'site/preview.mp4');
 }
 console.log(destination);

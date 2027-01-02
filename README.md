@@ -2,6 +2,8 @@
 
 给 Windows 文件和文件夹写一句备注。记不清文件名时，在当前目录搜备注也能找到。
 
+[访问官网](https://yrx100.github.io/folio/) · [下载 Windows 版](https://github.com/yrx100/folio/releases/latest)
+
 代码采用 [MPL-2.0](LICENSE)，[品牌、Logo 和插画](BRANDING.md)单独授权。
 
 ![欢迎使用 Folio](docs/welcome.png)
@@ -80,11 +82,18 @@ Folio 按当前 Windows 用户安装。安装时可选中「在资源管理器�
 │   ├── App.tsx            # 主窗口状态和快捷键
 │   └── main.tsx           # 启动与窗口分流
 ├── design/                # 插画来源、图标导出和预览脚本
+├── site/                  # 产品网页、演示视频和浏览器测试
 ├── installer/             # 中文安装向导与 Windows 图标
 ├── tests/                 # WebView2、界面、宿主和扩展回归测试
 ├── build.ps1              # 编译应用与资源管理器扩展
 └── package.ps1            # 生成安装包及 SHA-256 校验文件
 ```
+
+## 产品网页
+
+在项目根目录运行 `npm ci` 和 `npm run build:site`，打开 `dist/site/index.html` 即可预览。推送到 `main` 后，[GitHub Actions](.github/workflows/pages.yml) 会自动构建并将 `dist/site/` 发布到 [GitHub Pages](https://yrx100.github.io/folio/)。示例备注只保留在当前页面的内存中。
+
+安装 Edge 后运行 `npm run test:site` 可检查桌面和手机布局及主要交互。网页下载链接指向已发布版本。发布新版后，在 `site/main.tsx` 更新版本号。安装 FFmpeg 后可用 `npm run film:site` 重新录制桌面演示并构建网页。演示使用隔离的示例文件，录制时放慢昼夜过渡，应用和网页仍保持原速。
 
 ## 本地构建
 

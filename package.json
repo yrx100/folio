@@ -5,6 +5,9 @@
   "license": "MPL-2.0",
   "type": "module",
   "scripts": {
+    "build:site": "tsc -p site && node site/build.mjs",
+    "film:site": "npm run build && node design/film.mjs --site && npm run build:site",
+    "test:site": "npm run build:site && node site/test.mjs",
     "assets:windows": "node design/windows-assets.mjs",
     "previews": "npm run build && node design/previews.mjs",
     "preview:film": "npm run build && node design/film.mjs",
