@@ -37,7 +37,7 @@ try {
         state.calls.push(q);
         const reply = (value, error) => emit({id:q.id, ok:!error, value, error});
         switch (q.op) {
-          case 'init': return reply({root, dir:true, quick:mode === '?quick', settings:profile});
+          case 'init': return reply({root, dir:true, quick:mode === '?quick', parent:'D:\\', currentFolder:true, settings:profile});
           case 'list': return reply(q.path === root ? items : []);
           case 'notes': {
             const results = Object.fromEntries(q.paths.map(p => [p, values[p]]));
@@ -49,6 +49,7 @@ try {
             return reply(results);
           }
           case 'commentColumn':
+            if (state.columnError && q.value !== 'Check') return reply(null, '无法切换备注列');
             if (q.value !== 'Check') state.column = q.value === 'Enable';
             return reply(state.column);
           case 'getSettings': return reply({...profile});
@@ -83,8 +84,29 @@ try {
   const read = () => page.evaluate(() => testState.items.map(i => testState.values[i.path]));
   const all = check('全选当前可编辑的项目');
   const wait = text => page.getByText(text, {exact:true}).first().waitFor();
+  const column = page.getByRole('switch', {name:'资源管理器备注列', exact:true});
+  const expectColumn = async on => {
+    await page.locator('.column-status:enabled[aria-checked="' + on + '"]').waitFor();
+    assert.equal(await column.locator('.column-state').innerText(), on ? '开' : '关');
+  };
+  const columnStyle = () => column.evaluate(el =>
+    [el, el.querySelector('.column-track'), el.querySelector('.column-paper')].map(node => {
+      const {width, height, color, fontSize, background, transform} = getComputedStyle(node);
+      return {width, height, color, fontSize, background, transform};
+    }));
   await click('开启备注列');
-  await button('备注列已开启，点击关闭').waitFor();
+  await expectColumn(true);
+  await column.click();
+  await expectColumn(false);
+  await column.click();
+  await expectColumn(true);
+  await page.keyboard.press('F1');
+  const guideNext = page.locator('.driver-popover-next-btn');
+  await guideNext.click();
+  await guideNext.click();
+  await page.locator('.column-status.driver-active-element').waitFor();
+  await page.keyboard.press('Escape');
+  await page.locator('.driver-popover').waitFor({ state: 'hidden' });
   assert.equal(await page.locator('html').getAttribute('data-accent'), 'ink');
   assert.equal(await page.locator('html').getAttribute('data-density'), 'compact');
   assert.equal(await check('选择 链接').isDisabled(), true);
@@ -208,11 +230,51 @@ try {
   await page.evaluate(() => testState.activate());
   await page.waitForTimeout(100);
   assert.equal(await page.locator('dialog[open]').count(), 0);
-  await click('资源管理器备注列，点击开启');
-  await button('备注列已开启，点击关闭').waitFor();
+  await expectColumn(false);
+  assert.match(await column.getAttribute('title'), /将打开/);
+  const offStyle = await columnStyle();
+  await column.click();
+  await expectColumn(true);
+  await page.mouse.move(1, 1);
+  const onStyle = await columnStyle();
   await page.setViewportSize({width:440,height:370});
   await page.goto(home + '?quick');
-  await click('开启备注列');
+  await wait('当前文件夹');
+  await expectColumn(false);
+  assert.equal(await page.locator('.column-parent').innerText(), 'D:\\');
+  assert.deepEqual(await columnStyle(), offStyle);
+  await column.focus();
+  await page.keyboard.press('Space');
+  await expectColumn(true);
+  assert.deepEqual(await columnStyle(), onStyle);
+  await column.locator('.column-track').click();
+  await expectColumn(false);
+  await page.evaluate(() => { testState.column = null; testState.activate(); });
+  await page.locator('.column-status[title*="将打开"]').waitFor();
+  await page.mouse.move(1, 1);
+  assert.deepEqual(await columnStyle(), offStyle);
+  await page.evaluate(() => { testState.columnError = true; });
+  await column.click();
+  await wait('无法切换备注列');
+  await expectColumn(false);
+  await page.evaluate(() => { testState.columnError = false; });
+  await column.click();
+  await expectColumn(true);
+  assert.equal(await page.getByRole('alert').count(), 0);
+  assert.equal(await page.locator('dialog[open]').count(), 0);
+  const quickBox = page.locator('#quick-note-box');
+  await quickBox.fill('留在原目录');
+  const target = path => page.evaluate(path => window.chrome.webview.dispatchEvent(
+    new MessageEvent('message', {data:{event:'quickTarget', path, currentFolder:true}})), path);
+  await target('D:\\报表');
+  await button('保存并切换').waitFor();
+  await target('D:\\图片');
+  await page.locator('.quick-switch[open]', {hasText:'D:\\图片'}).waitFor();
+  assert.equal(await page.locator('dialog[open]').count(), 1);
+  await page.keyboard.press('Escape');
+  await page.locator('.quick-switch[open]').waitFor({state:'hidden'});
+  assert.equal(await quickBox.inputValue(), '留在原目录');
+  await quickBox.fill('');
   await click('模型设置');
   await page.locator('#model-prompt').fill('自定义用途');
   await click('保存模型设置');

@@ -11,6 +11,7 @@ using System.Threading.Tasks;
 using System.Runtime.InteropServices;
 using System.Web.Script.Serialization;
 using Microsoft.Web.WebView2.Core;
+using Microsoft.VisualBasic.ApplicationServices;
 
 internal static class Start
 {
@@ -51,7 +52,7 @@ internal static class Start
             }
             return;
         }
-        bool quick = args.Length == 2 && args[0] == "--edit";
+        bool quick = args.Length == 2 && (args[0] == "--edit" || args[0] == "--edit-current");
         bool first;
         using (new Mutex(true, quick ? null : @"Local\ProjectNotesLite-f30f99", out first))
         {
@@ -85,7 +86,7 @@ internal static class Start
                     new AssemblyName(e.Name).Name == "Microsoft.Web.WebView2.Core"
                         ? Assembly.LoadFrom(Path.Combine(runtime, "Microsoft.Web.WebView2.Core.dll"))
                         : null;
-                Run(data, runtime, args);
+                Run(data, runtime, args, quick);
             }
             catch (Exception e)
             {
@@ -95,11 +96,66 @@ internal static class Start
     }
 
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
-    static void Run(string data, string runtime, string[] args)
+    static void Run(string data, string runtime, string[] args, bool quick)
     {
         CoreWebView2Environment.SetLoaderDllFolderPath(runtime);
-        bool quick = args.Length == 2 && args[0] == "--edit";
-        Application.Run(new Host(data, quick ? args[1] : args.Length > 0 ? args[0] : "", quick));
+        if (quick)
+            new QuickApplication(data).Run(new[] { args[0], Path.GetFullPath(args[1]) });
+        else
+            Application.Run(new Host(data, args.Length > 0 ? args[0] : ""));
+    }
+}
+
+// The framework forwards subsequent launches to the first editor's UI thread,
+// independently of the main workspace window.
+internal sealed class QuickApplication : WindowsFormsApplicationBase
+{
+    readonly string data;
+
+    internal QuickApplication(string data)
+    {
+        this.data = data;
+        IsSingleInstance = true;
+        SaveMySettingsOnExit = false;
+        GrantEditorActivation();
+    }
+
+    [DllImport("user32.dll")]
+    static extern bool AllowSetForegroundWindow(int processId);
+
+    static void GrantEditorActivation()
+    {
+        // Explorer gives foreground permission to the newly launched process.
+        // Forward it before the framework delivers the command to the existing editor.
+        using (var self = System.Diagnostics.Process.GetCurrentProcess())
+        foreach (var other in System.Diagnostics.Process.GetProcessesByName(self.ProcessName))
+        using (other)
+        {
+            try
+            {
+                if (other.Id != self.Id && other.SessionId == self.SessionId &&
+                    other.MainWindowTitle.EndsWith(" · 修改备注", StringComparison.Ordinal) &&
+                    string.Equals(other.MainModule.FileName, Application.ExecutablePath, StringComparison.OrdinalIgnoreCase))
+                    AllowSetForegroundWindow(other.Id);
+            }
+            catch (InvalidOperationException) { } // The other window may have just closed.
+            catch (System.ComponentModel.Win32Exception) { } // An inaccessible process isn't our editor.
+        }
+    }
+
+    protected override void OnCreateMainForm()
+    {
+        MainForm = new Host(data, CommandLineArgs[1], true)
+        {
+            CurrentFolder = CommandLineArgs[0] == "--edit-current"
+        };
+    }
+
+    protected override void OnStartupNextInstance(StartupNextInstanceEventArgs e)
+    {
+        e.BringToForeground = true;
+        ((Host)MainForm).RequestEdit(e.CommandLine[1], e.CommandLine[0] == "--edit-current");
+        base.OnStartupNextInstance(e);
     }
 }
 
@@ -112,7 +168,9 @@ internal sealed class Host : Form
     readonly NoteStore notes;
     readonly Preferences preferences;
     readonly bool quick;
-    readonly string quickPath;
+    internal bool CurrentFolder { get; set; }
+    bool quickReady, pendingCurrent;
+    string pendingPath;
     readonly IntPtr launchWindow;
     CoreWebView2Controller controller;
     CoreWebView2 web;
@@ -267,12 +325,9 @@ internal sealed class Host : Form
         if (quick)
         {
             launchWindow = GetForegroundWindow();
-            quickPath = Path.GetFullPath(initial);
-            if (!File.Exists(quickPath) && !Directory.Exists(quickPath))
-                throw new IOException("目标已移动或删除。");
-            root = quickPath;
+            root = EditPath(initial);
         }
-        Text = quick ? "修改备注" : "Folio";
+        Text = quick ? root + " · 修改备注" : "Folio";
         Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         FormBorderStyle = FormBorderStyle.Sizable;
         ControlBox = true;
@@ -300,7 +355,7 @@ internal sealed class Host : Form
         Activated += delegate
         {
             if (controller != null) controller.MoveFocus(CoreWebView2MoveFocusReason.Programmatic);
-            if (!quick && web != null && web.Source == HomePage) Reply(new { @event = "activate" });
+            if (web != null && web.Source == HomePage) Reply(new { @event = "activate" });
         };
         FormClosing += (s, e) =>
         {
@@ -315,6 +370,47 @@ internal sealed class Host : Form
             if (web != null) web.WebMessageReceived -= Receive;
             if (controller != null) controller.Close();
         };
+    }
+
+    static string EditPath(string input)
+    {
+        var path = Path.GetFullPath(input);
+        if (!File.Exists(path) && !Directory.Exists(path)) throw new IOException("目标已移动或删除。");
+        return path.Length > Path.GetPathRoot(path).Length ? path.TrimEnd('\\') : path;
+    }
+
+    internal void RequestEdit(string input, bool current)
+    {
+        if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
+        Activate();
+        try
+        {
+            var path = EditPath(input);
+            if (path.Equals(root, StringComparison.OrdinalIgnoreCase))
+            {
+                pendingPath = null;
+                CurrentFolder = current;
+            }
+            else
+            {
+                pendingPath = path;
+                pendingCurrent = current;
+            }
+            NotifyEditor();
+        }
+        catch (Exception ex) { MessageBox.Show(this, ex.Message, "无法修改备注"); }
+    }
+
+    void NotifyEditor()
+    {
+        if (quickReady)
+            Reply(new { @event = "quickTarget", path = pendingPath, currentFolder = CurrentFolder });
+    }
+
+    object Boot(string root, bool currentFolder)
+    {
+        return new { root, quick, dir = Directory.Exists(root), currentFolder,
+            parent = quick ? Path.GetDirectoryName(root) : null, settings = preferences.Describe() };
     }
 
     async Task Init()
@@ -420,7 +516,7 @@ internal sealed class Host : Form
     {
         if (string.IsNullOrWhiteSpace(input) || root.Length == 0) throw new IOException("请先打开目录。");
         string path = Path.GetFullPath(input);
-        if (quick && !string.Equals(path, quickPath, StringComparison.OrdinalIgnoreCase))
+        if (quick && !string.Equals(path, root, StringComparison.OrdinalIgnoreCase))
             throw new IOException("此窗口仅编辑所选项。");
         string prefix = root.TrimEnd('\\') + "\\";
         if (!path.Equals(root, StringComparison.OrdinalIgnoreCase) && !path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
@@ -441,7 +537,27 @@ internal sealed class Host : Form
         switch (q.op)
         {
             case "init":
-                return new { root, quick, dir = Directory.Exists(root), settings = preferences.Describe() };
+                return Boot(root, CurrentFolder);
+            case "quickReady":
+                quickReady = quick;
+                NotifyEditor();
+                return null;
+            case "cancelSwitch":
+                if (pendingPath == q.path) pendingPath = null;
+                return null;
+            case "switchQuick":
+                // Only accept a path supplied by a new Explorer launch.
+                if (!quick || saving || send != null || pendingPath == null || pendingPath != q.path)
+                    throw new IOException("切换请求已更改，请重试。");
+                var target = EditPath(pendingPath);
+                RejectReparseAncestors(target);
+                var boot = Boot(target, pendingCurrent);
+                root = target;
+                CurrentFolder = pendingCurrent;
+                pendingPath = null;
+                dirty = quickReady = false;
+                Text = root + " · 修改备注";
+                return boot;
             case "getSettings":
                 return preferences.Describe();
             case "resetPrompt":
@@ -458,6 +574,7 @@ internal sealed class Host : Form
             case "close":
                 // Custom title bars ask in the page. Alt+F4 and system close
                 // still go through the native FormClosing safeguard.
+                if (quick && q.value == "saved" && pendingPath != null) return false;
                 if (q.value == "confirmed" && !saving) dirty = false;
                 BeginInvoke(new Action(Close));
                 return null;
@@ -558,7 +675,7 @@ internal sealed class Host : Form
                 {
                     // The selected folder's own comment is shown in its parent.
                     var parent = Directory.GetParent(path);
-                    if (parent == null || (q.value != "Check" && q.value != "Enable")) return null;
+                    if (parent == null || (q.value != "Check" && q.value != "Enable" && q.value != "Disable")) return null;
                     path = parent.FullName;
                 }
                 ExplorerColumns.Action action;

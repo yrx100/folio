@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ArrowUpRight, Check, NotePencil, Sparkle, X } from '@phosphor-icons/react';
+import { Check, FolderOpen, NotePencil, Sparkle, X } from '@phosphor-icons/react';
 import { EntryItem } from '@/types';
 import { cn } from '@/lib/utils';
 import { CommentColumnChip } from './CommentColumnChip';
@@ -122,7 +122,7 @@ export function FolderHeader({
               <CommentColumnChip key={directory.path} path={directory.path} onError={onError} />
               <Button variant="icon" size="sm" title="在资源管理器中打开当前目录"
                 aria-label="在资源管理器中打开当前目录" onClick={onLocateFolder}>
-                <ArrowUpRight size={17} />
+                <FolderOpen size={19} />
               </Button>
             </>
           )}

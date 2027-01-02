@@ -1,7 +1,7 @@
 {
   "name": "folio-desktop",
   "private": true,
-  "version": "1.2.2",
+  "version": "1.2.3",
   "type": "module",
   "scripts": {
     "assets:windows": "node design/windows-assets.mjs",

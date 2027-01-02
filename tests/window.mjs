@@ -43,7 +43,7 @@ function desktopFixture() {
             sessionStorage.retry = '1';
             return reply(null, '桌面服务暂时不可用');
           }
-          return reply({ root: target, quick, dir: !quick || mode === 'quickDir', settings });
+          return reply({ root: target, quick, dir: !quick || mode === 'quickDir', parent: 'D:\\摄影', settings });
         case 'getSettings':
           if (state.settingsOffline) {
             state.settingsOffline = false;

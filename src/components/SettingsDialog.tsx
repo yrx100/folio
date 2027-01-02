@@ -142,7 +142,7 @@ export function SettingsDialog({
           <div className="settings-cover">
             <div>
               <h2>在资源管理器里写备注</h2>
-              <p>右键单击文件、文件夹或目录空白处，选择「Folio · 修改备注」，就能打开快捷备注窗口。</p>
+              <p>右键选中的项目可「修改备注」。右键空白处可「修改当前文件夹备注」。</p>
             </div>
             <img src={folder} alt="" draggable={false} />
           </div>
@@ -165,7 +165,7 @@ export function SettingsDialog({
             <dl>
               <div>
                 <dt>文件夹</dt>
-                <dd>打开上级目录，在详细信息视图中显示「备注」列。备注写入文件夹的 <code>desktop.ini</code>，对应 <code>InfoTip</code> 属性。</dd>
+                <dd>点击文件夹名称右侧的「资源管理器备注列」开关。主窗口控制当前目录，快捷备注控制输入框下方标明的上级目录。关闭列不会删除备注。</dd>
               </div>
               <div>
                 <dt>普通文件</dt>

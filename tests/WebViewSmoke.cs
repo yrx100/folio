@@ -73,6 +73,54 @@ internal static class WebViewSmoke
             if (!window.IsDisposed || File.ReadAllText(file) != "unchanged") throw new Exception("Unexpected quick save result");
             Console.WriteLine("PASS: returning home and quick save without modifying the file");
 
+            var first = Directory.CreateDirectory(Path.Combine(data, "Drama")).FullName;
+            var second = Directory.CreateDirectory(Path.Combine(first, "dramaApp")).FullName;
+            await Open(first, true);
+            await WaitFor("document.querySelector('#quick-note-box:enabled') && document.querySelector('.column-status:enabled')");
+            await WaitFor("!document.querySelector('dialog[open]') && document.querySelector('.column-status[aria-checked=false]')?.title.includes('将打开')");
+            if (Environment.GetEnvironmentVariable("FOLIO_TEST_COLUMNS") == "1")
+            {
+                await web.ExecuteScriptAsync("document.querySelector('.column-status').click()");
+                await WaitFor("document.querySelector('.column-status:enabled[aria-checked=true] .column-state')?.innerText === '开'");
+                await web.ExecuteScriptAsync("document.querySelector('.column-status').click()");
+                await WaitFor("document.querySelector('.column-status:enabled[aria-checked=false] .column-state')?.innerText === '关'");
+                Console.WriteLine("PASS: enable and disable Explorer comments in scratch parent directory");
+            }
+            await TypeDraft("草稿");
+            RequestEdit(first, true);
+            await WaitFor("document.querySelector('.quick-path').innerText.includes('当前文件夹') && document.querySelector('#quick-note-box').value === '草稿'");
+            window.WindowState = FormWindowState.Minimized;
+            RequestEdit(second, false);
+            await WaitFor("document.querySelector('.quick-switch[open]')");
+            if (window.WindowState == FormWindowState.Minimized) throw new Exception("Editor stayed minimized");
+            await Click("取消");
+            await WaitFor("!document.querySelector('dialog[open]') && document.querySelector('#quick-note-box').value === '草稿'");
+            RequestEdit(second, false);
+            await Click("保存并切换");
+            await WaitFor("document.querySelector('h1').innerText === 'dramaApp' && document.querySelector('#quick-note-box:enabled').value === ''");
+            await TypeDraft("不保存的内容");
+            RequestEdit(first, true);
+            await Click("不保存");
+            await WaitFor("document.querySelector('h1').innerText === 'Drama' && document.querySelector('#quick-note-box:enabled').value === '草稿'");
+            if (File.Exists(Path.Combine(second, "desktop.ini"))) throw new Exception("Discarded note was written");
+            RequestEdit(file, false);
+            await WaitFor("document.querySelector('#quick-note-box:enabled').value === '路线已确认' && !document.querySelector('.column-status')");
+            await TypeDraft("保留这份草稿");
+            RequestEdit(first, true);
+            await WaitFor("document.querySelector('.quick-switch[open]')");
+            // A conflicting edit from another window must block the switch.
+            var noteFile = Path.Combine(data, "file-notes.json");
+            var savedNotes = File.ReadAllBytes(noteFile);
+            File.WriteAllText(noteFile, "{}");
+            await Click("保存并切换");
+            await WaitFor("!document.querySelector('dialog[open]') && document.querySelector('.form-error') && document.querySelector('#quick-note-box:enabled').value === '保留这份草稿'");
+            File.WriteAllBytes(noteFile, savedNotes);
+            RequestEdit(first, true);
+            await Click("不保存");
+            await WaitFor("document.querySelector('h1').innerText === 'Drama' && document.querySelector('#quick-note-box:enabled')");
+            window.Close();
+            Console.WriteLine("PASS: reuse editor, restore, same folder, cancel, save and switch, discard, folder to file, save conflict");
+
             await Open(Path.GetDirectoryName(file), false);
             await WaitFor("document.querySelector('.entry-note') && document.querySelector('.entry-note').innerText === '路线已确认'");
             var screen = await web.ExecuteScriptAsync("[innerWidth, innerHeight, devicePixelRatio, document.documentElement.dataset.theme]");
@@ -92,6 +140,19 @@ internal static class WebViewSmoke
         {
             Application.ExitThread();
         }
+    }
+
+    static void RequestEdit(string path, bool current)
+    {
+        host.GetMethod("RequestEdit", BindingFlags.NonPublic | BindingFlags.Instance)
+            .Invoke(window, new object[] { path, current });
+    }
+
+    static Task TypeDraft(string text)
+    {
+        return web.ExecuteScriptAsync("(() => { const box = document.querySelector('#quick-note-box');" +
+            "Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(box, '" + text + "');" +
+            "box.dispatchEvent(new Event('input', {bubbles:true})); })()");
     }
 
     static async Task Open(string path, bool quick)
@@ -126,7 +187,7 @@ internal static class WebViewSmoke
 
     static async Task Click(string label)
     {
-        var button = "Array.from(document.querySelectorAll('button')).find(el => el.innerText.trim() === '" + label + "')";
+        var button = "Array.from((document.querySelector('dialog[open]') || document).querySelectorAll('button')).find(el => el.getClientRects().length && el.innerText.trim() === '" + label + "')";
         await WaitFor(button);
         await web.ExecuteScriptAsync(button + ".click()");
     }

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Columns } from '@phosphor-icons/react';
+import { CircleNotch, Columns, Sparkle } from '@phosphor-icons/react';
 import { onHostEvent, rpc } from '@/bridge';
 import { leafName } from '@/utils/paths';
 import { Button } from './ui/button';
@@ -9,11 +9,14 @@ const dismissed = new Set<string>();
 const knownEnabled = new Set<string>();
 let quietSession = false;
 
-export function CommentColumnChip({ path, onError, quick = false }: {
-  path: string; onError: (error: Error) => void; quick?: boolean;
+export function CommentColumnChip({ path, onError, onToggle, parent, disabled }: {
+  path: string; onError: (error: Error) => void; onToggle?: () => void; parent?: string; disabled?: boolean;
 }) {
+  const quick = !!parent;
   const [enabled, setEnabled] = useState<boolean | null>(null);
+  const [checked, setChecked] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [celebrate, setCelebrate] = useState(false);
   const [quiet, setQuiet] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
   const key = path.toLowerCase();
@@ -39,13 +42,17 @@ export function CommentColumnChip({ path, onError, quick = false }: {
         .then((state) => {
           if (id !== requestId.current) return;
           applyState(state);
-          const needsPrompt = state === false || (state === null && !quick && !knownEnabled.has(key));
+          setChecked(true);
+          const needsPrompt = !quick && (state === false || (state === null && !knownEnabled.has(key)));
           if (needsPrompt && !quietSession && !dismissed.has(key) && !document.querySelector('dialog[open]')) {
             dialog.current?.showModal();
           }
         })
         .catch(() => {
-          if (id === requestId.current) setEnabled(null);
+          if (id === requestId.current) {
+            setEnabled(null);
+            setChecked(true);
+          }
         });
     }
 
@@ -64,17 +71,17 @@ export function CommentColumnChip({ path, onError, quick = false }: {
     changing.current = true;
     const id = ++requestId.current;
     setBusy(true);
+    setCelebrate(false);
     try {
       const state = await rpc<boolean | null>('commentColumn', { path, value: action });
       if (id === requestId.current) {
         applyState(state);
+        setCelebrate(action === 'Enable' && state === true);
         if (action === 'Disable') dismissed.add(key);
+        onToggle?.();
       }
     } catch (err: any) {
-      if (id === requestId.current) {
-        setEnabled(null);
-        onError(err);
-      }
+      if (id === requestId.current) onError(err);
     } finally {
       changing.current = false;
       if (id === requestId.current) setBusy(false);
@@ -82,18 +89,13 @@ export function CommentColumnChip({ path, onError, quick = false }: {
   }
 
   const action: ColumnAction = enabled ? 'Disable' : 'Enable';
-  const statusText = busy
-    ? '读取中…'
-    : enabled === null
-    ? '资源管理器备注列'
-    : enabled
-    ? '备注列已开启'
-    : '备注列未开启';
-  const ctaText = action === 'Enable' ? '开启' : '关闭';
-  const titleText =
-    action === 'Enable'
-      ? '在资源管理器中切换为详细信息视图并开启「备注」列'
-      : '在资源管理器中关闭当前目录的「备注」列';
+  const target = parent ? '上级目录「' + parent + '」' : '「' + path + '」';
+  const progress = !checked ? '读取中…' : busy ? (enabled ? '关闭中…' : '开启中…') : '';
+  // This switch reflects visibility in an open Explorer view. A closed view
+  // has no visible column, and enabling it opens the target folder first.
+  const titleText = progress || (enabled === null
+    ? '将打开' + target + '并在详细信息视图中开启备注列'
+    : enabled ? '关闭' + target + '的备注列' : '在' + target + '的详细信息视图中开启备注列');
 
   function dismiss() {
     dismissed.add(key);
@@ -103,21 +105,18 @@ export function CommentColumnChip({ path, onError, quick = false }: {
 
   return (
     <>
-      <dialog ref={dialog} aria-labelledby="column-title" onCancel={dismiss}
+      {!quick && <dialog ref={dialog} aria-labelledby="column-title" onCancel={dismiss}
         className="folio-dialog prompt-dialog column-prompt">
         <div className="dialog-icon"><Columns size={25} weight="duotone" /></div>
         <h2 id="column-title">在资源管理器中显示备注？</h2>
-        <p>{quick ? '开启上级目录的「备注」列，就能在资源管理器中看到这个文件夹的备注。'
-          : enabled === false ? '为「' + leafName(path) + '」开启「备注」列，直接查看子文件夹的备注。'
+        <p>{enabled === false ? '为「' + leafName(path) + '」开启「备注」列，直接查看子文件夹的备注。'
           : '将打开「' + leafName(path) + '」并显示「备注」列，方便查看子文件夹的备注。'}
-          仅{quick ? '上级目录' : '此目录'}会切换到详细信息视图。
+          仅此目录会切换到详细信息视图。
         </p>
-        {!quick && (
-          <label className="quiet-session">
-            <input type="checkbox" checked={quiet} onChange={e => setQuiet(e.target.checked)} />
-            本次使用不再自动询问
-          </label>
-        )}
+        <label className="quiet-session">
+          <input type="checkbox" checked={quiet} onChange={e => setQuiet(e.target.checked)} />
+          本次使用不再自动询问
+        </label>
         <footer>
           <Button onClick={dismiss}>暂不开启</Button>
           <Button variant="primary" onClick={() => {
@@ -125,17 +124,20 @@ export function CommentColumnChip({ path, onError, quick = false }: {
             trigger('Enable');
           }}>{enabled === null ? '打开并开启' : '开启备注列'}</Button>
         </footer>
-      </dialog>
-      {!quick && (
-        <button type="button" disabled={busy} title={titleText} className="column-status"
-          aria-label={statusText + '，点击' + ctaText} aria-pressed={Boolean(enabled)}
-          onClick={() => trigger(action)}>
-          <Columns size={16} weight="duotone" />
-          <span>{statusText}</span>
-          <span className="short-label">{busy ? '读取中' : '备注列'}</span>
-          <i aria-hidden="true" />
-        </button>
-      )}
+      </dialog>}
+      <button type="button" className="column-status" role="switch" title={titleText}
+        aria-checked={enabled === true} aria-busy={Boolean(progress)} aria-description={titleText}
+        disabled={disabled || Boolean(progress)} onClick={() => trigger(action)}>
+        资源管理器备注列
+        <span className="column-track" aria-hidden="true">
+          <span className="column-state">{progress ? <CircleNotch size={15} weight="bold" /> : enabled ? '开' : '关'}</span>
+          <span className="column-paper">
+            <span className="column-sheet" />
+          </span>
+          {celebrate && <Sparkle className="column-glint" size={14} weight="fill"
+            onAnimationEnd={() => setCelebrate(false)} />}
+        </span>
+      </button>
     </>
   );
 }

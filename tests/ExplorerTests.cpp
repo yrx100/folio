@@ -57,7 +57,7 @@ static void Run(HMODULE module, PCWSTR folder, PCWSTR file, PCWSTR launchTarget)
         Verify(SUCCEEDED(command->GetCanonicalName(&name)) && name == clsid, "command id");
         PWSTR title = nullptr;
         Verify(SUCCEEDED(command->GetTitle(nullptr, &title)) && title &&
-            wcscmp(title, L"Folio · 修改备注") == 0, "title");
+            wcscmp(title, background ? L"Folio · 修改当前文件夹备注" : L"Folio · 修改备注") == 0, "title");
         CoTaskMemFree(title);
         VerifyIcon(command.Get(), folder);
         EXPCMDSTATE state = ECS_HIDDEN;
@@ -65,12 +65,12 @@ static void Run(HMODULE module, PCWSTR folder, PCWSTR file, PCWSTR launchTarget)
         Verify(background ? pending == S_OK && state == ECS_ENABLED : pending == E_PENDING, "early state");
         for (auto path : {folder, file})
         {
-            if (background && path == file) continue;
             auto selection = Selection(path);
             for (BOOL slow : {FALSE, TRUE})
             {
                 state = ECS_HIDDEN;
-                Verify(command->GetState(selection.Get(), slow, &state) == S_OK && state == ECS_ENABLED, "state");
+                auto expected = background && slow && path == file ? ECS_HIDDEN : ECS_ENABLED;
+                Verify(command->GetState(selection.Get(), slow, &state) == S_OK && state == expected, "state");
             }
         }
         if (launchTarget && !background)

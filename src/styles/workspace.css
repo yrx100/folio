@@ -292,27 +292,8 @@ button.tree-toggle:hover { color: var(--ink-primary); background: var(--bg-activ
   mask: radial-gradient(closest-side, transparent 62%, #000 66%);
   border-radius: 50%;
 }
-.folder-tools { gap: 5px; flex: none; }
+.folder-tools { gap: 12px; flex: none; }
 .example-label { padding: 4px 10px; font-size: 12px; font-weight: 550; border-radius: 7px; color: var(--accent-text); background: var(--accent-soft); }
-.column-status {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: 6px;
-  height: 32px;
-  border: 1px solid var(--border-subtle);
-  border-radius: 9px;
-  color: var(--ink-secondary);
-  background-color: var(--bg-canvas);
-  padding: 0 10px;
-  font-size: 12px;
-  white-space: nowrap;
-  transition: border-color .15s;
-}
-.column-status:hover { border-color: var(--border-strong); }
-.column-status i { width: 6px; height: 6px; border-radius: 50%; background: var(--ink-faint); margin-left: 2px; }
-.column-status[aria-pressed="true"] i { background: var(--status-ok); }
-.short-label { display: none; }
 
 .directory-note {
   display: flex;
@@ -435,15 +416,14 @@ button.tree-toggle:hover { color: var(--ink-primary); background: var(--bg-activ
   .folder-identity h1 { font-size: 27px; }
 }
 @container workspace (max-width: 604px) {
-  .sort-selector .button span, .column-status span:not(.short-label), .workspace-footer .footer-help { display: none; }
-  .column-status .short-label { display: inline; }
+  .sort-selector .button span, .workspace-footer .footer-help, .folder-stats .noted-ratio { display: none; }
   .sort-selector .button { padding-inline: 6px; }
   .folder-summary { gap: 10px; }
   .folder-summary > img { width: 46px; }
   .folder-stats span + span::before { margin-inline: 7px; }
 }
 @container workspace (max-width: 500px) {
-  .folder-stats .noted-ratio, .column-status .short-label, .folder-tools > .button { display: none; }
+  .folder-tools > .button { display: none; }
   .folder-summary > img { width: 39px; }
   .workspace-toolbar { gap: 4px; min-height: 48px; margin-top: 5px; }
   .segments:not(.icon-segments) { gap: 13px; }

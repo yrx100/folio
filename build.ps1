@@ -19,6 +19,7 @@ try {
     Expand-Archive -LiteralPath wv.zip -DestinationPath sdk -Force
   }
   $fw = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319'
+  $vb = Join-Path $env:WINDIR 'Microsoft.NET\assembly\GAC_MSIL\Microsoft.VisualBasic\v4.0_10.0.0.0__b03f5f7f11d50a3a\Microsoft.VisualBasic.dll'
   $http = Join-Path $env:WINDIR 'Microsoft.NET\assembly\GAC_MSIL\System.Net.Http\v4.0_4.0.0.0__b03f5f7f11d50a3a\System.Net.Http.dll'
   $core = 'sdk\lib\net462\Microsoft.Web.WebView2.Core.dll'
   $loader = 'sdk\runtimes\win-x64\native\WebView2Loader.dll'
@@ -34,7 +35,7 @@ using System.Reflection;
 [assembly: AssemblyFileVersion("$version.0")]
 [assembly: AssemblyInformationalVersion("$version")]
 "@ | Set-Content -LiteralPath $info -Encoding ascii
-  & "$fw\csc.exe" /nologo /optimize+ /target:winexe /platform:x64 /codepage:65001 /win32manifest:desktop.manifest /win32icon:installer\Folio.ico "/out:$OutputDirectory\Folio.exe" /resource:ThirdPartyNotices.txt,ThirdPartyNotices.txt /resource:bin\index.html,index.html /resource:explorer\ManagePackage.ps1,ManagePackage.ps1 "/resource:$core,Microsoft.Web.WebView2.Core.dll" "/resource:$loader,WebView2Loader.dll" "/reference:$core" "/reference:$http" /reference:System.Security.dll /reference:System.Core.dll /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll $info host\Host.cs host\Storage.cs host\Summary.cs host\Preferences.cs host\ExplorerColumns.cs host\ShellMenu.cs host\FolderPicker.cs
+  & "$fw\csc.exe" /nologo /optimize+ /target:winexe /platform:x64 /codepage:65001 /win32manifest:desktop.manifest /win32icon:installer\Folio.ico "/out:$OutputDirectory\Folio.exe" /resource:ThirdPartyNotices.txt,ThirdPartyNotices.txt /resource:bin\index.html,index.html /resource:explorer\ManagePackage.ps1,ManagePackage.ps1 "/resource:$core,Microsoft.Web.WebView2.Core.dll" "/resource:$loader,WebView2Loader.dll" "/reference:$core" "/reference:$http" "/reference:$vb" /reference:System.Security.dll /reference:System.Core.dll /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll $info host\Host.cs host\Storage.cs host\Summary.cs host\Preferences.cs host\ExplorerColumns.cs host\ShellMenu.cs host\FolderPicker.cs
   if ($LASTEXITCODE) { throw 'Desktop build failed' }
   & (Join-Path $PSScriptRoot 'explorer\build.ps1') -OutputDirectory $OutputDirectory -SigningThumbprint $ExplorerSigningThumbprint
 } finally {

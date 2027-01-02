@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowCounterClockwise, Check, GearSix, HardDrive } from '@phosphor-icons/react';
-import { rpc } from '@/bridge';
+import { ArrowCounterClockwise, Check, FolderSimple, GearSix, HardDrive, NotePencil } from '@phosphor-icons/react';
+import { onHostEvent, rpc } from '@/bridge';
 import { BootPayload, ModelProfiles } from '@/types';
 import { classifyEntry, leafName } from '@/utils/paths';
 import { NotePad } from './NotePad';
@@ -13,7 +13,15 @@ import { Button } from './ui/button';
 import { useDiscardPrompt } from './ui/discard-prompt';
 
 export function QuickEdit({ boot }: { boot: BootPayload }) {
-  const { root, dir } = boot;
+  const [target, setTarget] = useState(boot);
+  return <QuickEditor key={target.root} boot={target} onSwitch={setTarget} />;
+}
+
+function QuickEditor({ boot, onSwitch }: { boot: BootPayload; onSwitch: (target: BootPayload) => void }) {
+  const { root, dir, parent } = boot;
+  const [currentFolder, setCurrentFolder] = useState(boot.currentFolder);
+  const [pending, setPending] = useState<string | null>(null);
+  const switchDialog = useRef<HTMLDialogElement>(null);
   const [original, setOriginal] = useState('');
   const [text, setText] = useState('');
   const [loaded, setLoaded] = useState(false);
@@ -23,6 +31,7 @@ export function QuickEdit({ boot }: { boot: BootPayload }) {
   const [modelDirty, setModelDirty] = useState(false);
   const discard = useDiscardPrompt();
   const [error, setError] = useState('');
+  const [columnError, setColumnError] = useState('');
   const [beforeAi, setBeforeAi] = useState<string | null>(null);
   const resumeAi = useRef(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -45,11 +54,59 @@ export function QuickEdit({ boot }: { boot: BootPayload }) {
 
   const dirty = original !== text || modelDirty;
   useEffect(() => {
+    const off = onHostEvent(data => {
+      if (data.event !== 'quickTarget') return;
+      setCurrentFolder(data.currentFolder);
+      setPending(data.path);
+      if (!data.path && !document.querySelector('dialog[open]')) textareaRef.current?.focus();
+    });
+    rpc('quickReady').catch(err => setError(err.message));
+    return off;
+  }, []);
+
+  function cancelSwitch(path: string) {
+    setPending(previous => previous === path ? null : previous);
+    rpc('cancelSwitch', { path }).catch(err => setError(err.message));
+  }
+
+  async function changeTarget(path: string, save: boolean) {
+    setWorking('switching');
+    setError('');
+    try {
+      if (save) await saveDraft();
+      onSwitch(await rpc<BootPayload>('switchQuick', { path }));
+    } catch (err: any) {
+      cancelSwitch(path);
+      setError(err.message);
+      setWorking('');
+    }
+  }
+
+  useEffect(() => {
+    const dialog = switchDialog.current!;
+    if (!pending) {
+      dialog.close();
+      return;
+    }
+    if (working) return;
+    // Finish the current confirmation before showing another modal.
+    const other = document.querySelector('dialog[open]:not(.quick-switch)');
+    const proceed = () => {
+      if (dirty) {
+        if (!dialog.open) dialog.showModal();
+      } else changeTarget(pending, false);
+    };
+    if (!other) { proceed(); return; }
+    other.addEventListener('close', proceed, { once: true });
+    return () => other.removeEventListener('close', proceed);
+  }, [pending, dirty, working]);
+
+  useEffect(() => {
     rpc('dirty', { value: dirty ? '1' : '0' }).catch(() => {});
   }, [dirty]);
 
   async function requestClose() {
-    if (working === 'saving') return;
+    if (working === 'saving' || working === 'switching') return;
     if (dirty && !await discard.ask('关闭窗口后，尚未保存的修改会丢失。')) return;
     rpc('close', { value: 'confirmed' }).catch(err => setError(err.message));
   }
@@ -114,15 +171,19 @@ export function QuickEdit({ boot }: { boot: BootPayload }) {
     }
   }
 
+  async function saveDraft() {
+    const saved = await rpc<string>('save', { path: root, original, value: text });
+    setOriginal(saved);
+    setText(saved);
+  }
+
   async function handleSave() {
     if (working || !loaded || text.length > limit) return;
     setWorking('saving');
     setError('');
     try {
-      const saved = await rpc<string>('save', { path: root, original, value: text });
-      setOriginal(saved);
-      setText(saved);
-      await rpc('close');
+      await saveDraft();
+      if (await rpc('close', { value: 'saved' }) === false) setWorking('');
     } catch (err: any) {
       setError(err.message || String(err));
       setWorking('');
@@ -132,8 +193,19 @@ export function QuickEdit({ boot }: { boot: BootPayload }) {
   const busy = Boolean(working);
   return (
     <div className="quick-shell">
-      {dir && <CommentColumnChip path={root} quick onError={err => setError(err.message)} />}
       {discard.prompt}
+      <dialog ref={switchDialog} className="folio-dialog prompt-dialog quick-switch" aria-labelledby="switch-title"
+        onCancel={e => { e.preventDefault(); if (pending && !busy) cancelSwitch(pending); }}>
+        <div className="dialog-icon warning"><NotePencil size={25} weight="duotone" /></div>
+        <h2 id="switch-title">{modelDirty ? '放弃未保存的修改？' : '是否保存对「' + item.name + '」的修改？'}</h2>
+        <p>即将切换到「{pending}」。{modelDirty && '切换会放弃未保存的模型设置和备注。'}</p>
+        <footer>
+          <Button disabled={busy} onClick={() => pending && cancelSwitch(pending)}>取消</Button>
+          <Button disabled={busy} onClick={() => pending && changeTarget(pending, false)}>不保存</Button>
+          {!modelDirty && <Button variant="primary" disabled={busy || !loaded || text.length > limit}
+            onClick={() => pending && changeTarget(pending, true)}>{busy ? '保存中…' : '保存并切换'}</Button>}
+        </footer>
+      </dialog>
       <TitleBar quick onClose={requestClose} rightSlot={!showSettings && (
         <Button variant="icon" size="xs" title="模型设置" aria-label="模型设置" disabled={busy}
           onClick={() => setShowSettings(true)}><GearSix size={17} /></Button>
@@ -164,9 +236,14 @@ export function QuickEdit({ boot }: { boot: BootPayload }) {
           <div className="note-identity">
             {item.dir ? <img src={folder} alt="" draggable={false} /> : <FileGlyph item={item} size={25} framed />}
             <div>
-              <h1 title={item.name} className="truncate">{item.name}</h1>
+              <div className="quick-name">
+                <h1 title={item.name} className="truncate">{item.name}</h1>
+                {dir && parent && <CommentColumnChip path={root} parent={parent}
+                  disabled={busy || !loaded} onError={err => setColumnError(err.message)}
+                  onToggle={() => setColumnError('')} />}
+              </div>
               <div className="quick-path" title={root}>
-                <span>{label}</span><span className="truncate">{root}</span>
+                <span>{dir ? currentFolder ? '当前文件夹' : '选中的文件夹' : label}</span><span className="truncate">{root}</span>
               </div>
             </div>
           </div>
@@ -175,16 +252,25 @@ export function QuickEdit({ boot }: { boot: BootPayload }) {
             onChange={setText} limit={limit} disabled={!loaded || busy}
             onSubmit={handleSave} onGenerate={startAi}
             onStop={working === 'generating' ? () => rpc('cancel') : undefined} />
-          {error ? <div role="alert" className="form-error">
-            {error}
+          {(error || columnError) && <div role="alert" className="form-error">
+            {error || columnError}
             {!loaded && <Button size="xs" onClick={() => setReadAttempt(n => n + 1)}>重新读取</Button>}
-          </div> : (
+          </div>}
+          {!error && !columnError && (dir && parent && loaded && !busy ? (
+            <div className="note-storage column-hint" title={parent}>
+              <FolderSimple size={16} weight="duotone" />
+              <span>在上级目录「</span>
+              <span className="column-parent truncate">{parent.endsWith('\\') ? parent : leafName(parent)}</span>
+              <span>」的备注列查看</span>
+            </div>
+          ) : (
             <div role="status" className="note-storage">
               <HardDrive size={15} />
               {!loaded ? '正在读取备注…' : working === 'generating' ? '正在拟稿，确认保存后才会写入…' : working === 'saving' ? '正在保存…'
-                : dir ? '保存后，可在上级目录的「备注」列查看。' : '文件备注仅保存在这台电脑上。'}
+                : working === 'checking' ? '正在读取模型设置…' : working === 'switching' ? '正在切换…'
+                : dir ? '根目录没有上级目录，可在 Folio 中查看备注。' : '文件备注仅保存在这台电脑上。'}
             </div>
-          )}
+          ))}
           <div className="quick-actions">
             {beforeAi !== null ? (
               <Button variant="ghost" size="sm" disabled={busy} onClick={() => {
@@ -193,7 +279,7 @@ export function QuickEdit({ boot }: { boot: BootPayload }) {
                 textareaRef.current?.focus();
               }}><ArrowCounterClockwise size={14} />撤销拟稿</Button>
             ) : <span><kbd>Ctrl</kbd> + <kbd>Enter</kbd> 保存</span>}
-            <Button disabled={working === 'saving'} onClick={requestClose}>取消</Button>
+            <Button disabled={working === 'saving' || working === 'switching'} onClick={requestClose}>取消</Button>
             <Button variant="primary" disabled={!loaded || busy || text.length > limit} onClick={handleSave}>
               <Check weight="bold" size={15} />保存备注
             </Button>

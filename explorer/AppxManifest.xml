@@ -8,7 +8,7 @@
          xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
          IgnorableNamespaces="uap uap10 desktop4 desktop5 com rescap">
   <Identity Name="Folio.Explorer" Publisher="CN=Folio, OID.2.25.311729368913984317654407730594956997722=1"
-            Version="1.2.2.0" ProcessorArchitecture="x64" />
+            Version="1.2.3.0" ProcessorArchitecture="x64" />
   <Properties>
     <DisplayName>Folio</DisplayName>
     <PublisherDisplayName>Folio</PublisherDisplayName>

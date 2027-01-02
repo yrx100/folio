@@ -102,13 +102,13 @@ namespace
         return application ? application->QueryInterface(IID_PPV_ARGS(shell)) : E_FAIL;
     }
 
-    HRESULT LaunchEditor(PCWSTR target)
+    HRESULT LaunchEditor(PCWSTR target, bool background)
     {
         std::wstring executable;
         HRESULT hr = FolioPath(executable);
         if (FAILED(hr)) return hr;
 
-        std::wstring command = L"--edit \"";
+        std::wstring command = background ? L"--edit-current \"" : L"--edit \"";
         command += target;
         // Backslashes immediately before the closing quote are escaped, including for drive roots.
         for (size_t length = wcslen(target); length && target[length - 1] == L'\\'; --length)
@@ -141,18 +141,24 @@ namespace
         HRESULT Target(IShellItemArray* selection, PWSTR* path)
         {
             ComPtr<IShellItem> item;
-            HRESULT hr = SelectedItem(selection, &item);
+            HRESULT hr;
             if constexpr (Background)
             {
-                if (FAILED(hr)) hr = BackgroundItem(site.Get(), &item);
+                // Prefer the actual view over any stale selection Explorer supplied.
+                hr = BackgroundItem(site.Get(), &item);
+                if (FAILED(hr)) hr = SelectedItem(selection, &item);
+                SFGAOF attributes = 0;
+                if (SUCCEEDED(hr) && (FAILED(item->GetAttributes(SFGAO_FOLDER, &attributes)) ||
+                    !(attributes & SFGAO_FOLDER))) return E_INVALIDARG;
             }
+            else hr = SelectedItem(selection, &item);
             return FAILED(hr) ? hr : item->GetDisplayName(SIGDN_FILESYSPATH, path);
         }
 
     public:
         IFACEMETHODIMP GetTitle(IShellItemArray*, PWSTR* title) noexcept override
         {
-            return SHStrDupW(L"Folio · 修改备注", title);
+            return SHStrDupW(Background ? L"Folio · 修改当前文件夹备注" : L"Folio · 修改备注", title);
         }
 
         IFACEMETHODIMP GetIcon(IShellItemArray*, PWSTR* icon) noexcept override
@@ -212,7 +218,7 @@ namespace
             if (FAILED(hr)) return hr;
             try
             {
-                return LaunchEditor(path.get());
+                return LaunchEditor(path.get(), Background);
             }
             catch (const std::bad_alloc&)
             {

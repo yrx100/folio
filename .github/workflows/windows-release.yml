@@ -45,7 +45,7 @@ jobs:
           $setup = Start-Process "dist/Folio-Setup-$version-x64.exe" -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/TASKS=explorer',('/DIR="' + $target + '"') -WindowStyle Hidden -Wait -PassThru
           if ($setup.ExitCode -ne 0 -or !(Test-Path "$target\Folio.exe")) { throw 'Folio installation failed' }
           $background = 'HKCU:\Software\Classes\Directory\Background\shell\ProjectNotesLite.Edit\command'
-          $expected = '"' + $target + '\Folio.exe" --edit "%V\."'
+          $expected = '"' + $target + '\Folio.exe" --edit-current "%V\."'
           if ((Get-Item -LiteralPath $background).GetValue('') -ne $expected) { throw 'Missing Explorer background shortcut' }
           $modern = [Environment]::OSVersion.Version.Build -ge 22000
           if ($modern) {

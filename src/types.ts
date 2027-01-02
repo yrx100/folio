@@ -16,6 +16,8 @@ export interface ModelProfiles {
 
 export interface BootPayload {
   quick: boolean;
+  currentFolder?: boolean;
+  parent?: string | null;
   dir: boolean;
   root: string;
   settings: ModelProfiles;

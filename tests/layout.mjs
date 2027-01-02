@@ -20,7 +20,8 @@ const containers = [
   '.settings-body', '.settings-header', '.settings-header nav', '.settings-cover',
   '.models-page', '.model-form', '.model-actions', '.model-scroll', '.provider-options',
   '.batch-body', '.batch-header', '.batch-actions', '.batch-rows', '.quick-editor',
-  '.quick-actions', '.quick-models', 'dialog[open]',
+  '.quick-actions', '.quick-models', '.quick-name', '.quick-path', '.column-hint',
+  '.column-status', 'dialog[open]',
 ].join(', ');
 let cases = 0;
 
@@ -154,6 +155,14 @@ try {
   await press('Escape');
   await page.getByRole('button', { name: '展开详情栏' }).waitFor();
   console.log('PASS: both side panels, drawer masks, editor width, scroll positions, keyboard and reduced motion');
+  await go('quickDir');
+  await page.locator('.column-status').waitFor();
+  await page.evaluate(() => {
+    document.querySelector('.quick-name h1').textContent = '这是一个很长的文件夹名称'.repeat(10);
+    document.querySelector('.column-parent').textContent = '上级目录名称'.repeat(20);
+    document.querySelector('.quick-path span:last-child').textContent = 'D:\\' + 'photos\\'.repeat(20);
+  });
+  await check('folder quick editor', quickSizes);
   await go('quick');
   await page.locator('.quick-editor').waitFor();
   await check('quick editor', quickSizes);

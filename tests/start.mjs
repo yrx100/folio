@@ -289,11 +289,13 @@ async function desktop() {
   await click('暂不开启');
   await page.locator('.entry-name', { hasText: '出版素材' }).dblclick();
   await role('heading', '当前文件夹为空').waitFor();
-  await button('备注列未开启，点击开启').waitFor();
+  const column = role('switch', '资源管理器备注列');
+  await column.waitFor();
+  assert.equal(await column.getAttribute('aria-checked'), 'false');
   assert.equal(await page.locator('dialog[open]').count(), 0);
   assert(!await page.evaluate(() => window.fixture.calls.some(q => q.op === 'commentColumn' && q.value !== 'Check')));
-  await click('备注列未开启，点击开启');
-  await button('备注列已开启，点击关闭').waitFor();
+  await column.click();
+  await page.locator('.column-status[aria-checked=true]').waitFor();
   await go();
   await page.locator('#welcome-title').waitFor();
   await close();

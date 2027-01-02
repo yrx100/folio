@@ -60,6 +60,13 @@ export function showGuide(hasFolder: boolean, onOpen: () => void, example = fals
         description: '单击这行文字就能编辑当前目录的备注。选中文件或子文件夹后，可以在详情栏写备注。',
       },
     },
+    ...example ? [] : [{
+      element: '.folder-tools .column-status',
+      popover: {
+        title: '在资源管理器显示备注列',
+        description: '这里可以开关当前目录的备注列。开启后，在详细信息视图中就能看到子文件夹的备注。关闭列不会删除备注。',
+      },
+    }],
     {
       element: '[data-tour="search"]',
       popover: {
@@ -102,7 +109,7 @@ export function showGuide(hasFolder: boolean, onOpen: () => void, example = fals
   if (!example) steps.push({
     popover: {
       title: '右键直接写备注',
-      description: '在资源管理器里右键单击文件、文件夹或空白处，选择「Folio · 修改备注」。也可以稍后在设置中开启。',
+      description: '右键文件或文件夹，选择「Folio · 修改备注」。右键空白处，选择「Folio · 修改当前文件夹备注」。也可以稍后在设置中开启。',
       onPopoverRender: renderExplorerMenuSetup,
     },
   });

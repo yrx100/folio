@@ -61,7 +61,7 @@
 .note-identity > div { flex: 1; min-width: 0; }
 .note-identity :is(h1, h2) { font-size: 17px; line-height: 1.42; letter-spacing: -.015em; font-weight: 670; user-select: text; }
 .note-identity h2 { display: -webkit-box; overflow-wrap: anywhere; overflow: hidden; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
-.note-identity span:not(.file-glyph) { font-size: 12px; color: var(--ink-muted); }
+.note-identity > div > span, .quick-path { font-size: 12px; color: var(--ink-muted); }
 .inspector-editor { margin-top: 24px; }
 .note-caption {
   display: flex;
@@ -183,11 +183,19 @@
   animation: appear .18s var(--ease-out);
 }
 .quick-editor .note-identity { margin-bottom: 16px; flex: none; }
+.quick-name { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.quick-name:has(.column-status) { margin-top: -6px; }
 .quick-path { display: flex; align-items: center; gap: 10px; margin-top: 2px; user-select: text; }
 .quick-path span:first-child { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .quick-path span:last-child { padding-left: 10px; border-left: 1px solid var(--border-subtle); }
 .quick-editor .note-pad { flex: 1; min-height: 123px; }
 .quick-editor .note-storage { margin-top: 10px; }
+.column-hint { gap: 0; }
+.column-hint svg { margin-right: 6px; }
+.column-hint > span:not(.column-parent) { flex: none; }
+.column-parent { color: var(--ink-secondary); }
+.quick-switch h2 { overflow-wrap: anywhere; }
+.quick-switch footer { flex-wrap: wrap; }
 .quick-actions { display: flex; align-items: center; gap: 8px; margin-top: 17px; }
 .quick-actions > span { font-size: 11.5px; color: var(--ink-muted); }
 .quick-actions > :first-child { margin-right: auto; }
@@ -219,6 +227,13 @@
   .quick-editor .note-identity { margin-bottom: 11px; }
   .quick-editor .note-storage { margin-top: 7px; }
   .quick-actions { margin-top: 10px; }
+}
+@media (max-height: 350px) {
+  .quick-editor { padding-block: 7px; }
+  .quick-editor .note-identity { margin-bottom: 7px; }
+  .quick-editor .note-pad { min-height: 82px; }
+  .quick-editor .note-pad textarea { padding-block: 4px; }
+  .quick-actions { margin-top: 7px; }
 }
 @media (max-width: 405px) {
   .quick-editor { padding-inline: 13px; }

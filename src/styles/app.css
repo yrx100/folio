@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @import "./controls.css";
+@import "./column-switch.css";
 @import "./start.css";
 @import "./workspace.css";
 @import "./entries.css";

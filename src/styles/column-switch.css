@@ -1,0 +1,134 @@
+/* One control for both folder headings. The folded note is the movable thumb. */
+.column-status {
+  --paper-ink: var(--accent-text);
+  --paper-tint: #9aacc9;
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  gap: 10px;
+  height: 36px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink-secondary);
+  white-space: nowrap;
+  transition: color .16s;
+}
+:root[data-accent="ink"] .column-status { --paper-ink: #305bec; }
+:root[data-theme="dark"] .column-status { --paper-tint: #899bb9; }
+.column-status:hover:enabled { color: var(--ink-primary); }
+.column-status:disabled { opacity: .7; }
+.column-track {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 64px;
+  height: 30px;
+  border-radius: 11px;
+  background: linear-gradient(170deg, #dce4f4, #edf1f9);
+  box-shadow: inset 0 1px 3px #1e3e8029, inset 0 0 0 1px #153b7514;
+  transition: box-shadow .25s, transform .18s;
+}
+[data-theme="dark"] .column-track {
+  background: linear-gradient(170deg, #34405a, #465470);
+  box-shadow: inset 0 1px 3px #04091b59, inset 0 0 0 1px #dce7ff24;
+}
+.column-track::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(160deg, color-mix(in srgb, var(--paper-ink) 80%, white), var(--paper-ink) 80%);
+  box-shadow: inset 0 1px 3px #0e21594d, inset 0 0 0 1px #0c287015;
+  opacity: 0;
+  transition: opacity .22s;
+}
+.column-state {
+  position: absolute;
+  right: 0;
+  width: 34px;
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  font-weight: 600;
+}
+.column-paper {
+  position: absolute;
+  left: 5px;
+  top: 4px;
+  width: 21px;
+  height: 22px;
+  filter: drop-shadow(0 1px 1px #172e6c42) drop-shadow(0 1px 3px #15285812);
+  transform: rotate(-6deg);
+  transition: transform .36s cubic-bezier(.22,1.38,.32,1);
+}
+.column-paper::before {
+  content: '';
+  position: absolute;
+  inset: 1px 2px 0 0;
+  border-radius: 4px;
+  background: linear-gradient(#ffe096, #ffac32);
+  opacity: 0;
+  transform-origin: bottom;
+  transition: transform .32s var(--ease-spring), opacity .2s;
+}
+.column-sheet {
+  position: absolute;
+  inset: 0;
+  border-radius: 4px;
+  background: linear-gradient(145deg, #fff 48%, #f2f6ff);
+  clip-path: polygon(0 0, 15px 0, 100% 6px, 100% 100%, 0 100%);
+}
+.column-sheet::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 6px;
+  height: 6px;
+  border-bottom-left-radius: 2px;
+  background: color-mix(in srgb, var(--paper-tint) 50%, white);
+  box-shadow: 0 1px 2px #17366d20;
+}
+.column-sheet::after {
+  content: '';
+  position: absolute;
+  left: 4px;
+  bottom: 5px;
+  height: 2px;
+  width: 8px;
+  border-radius: 1px;
+  background: var(--paper-tint);
+  box-shadow: 0 -4px var(--paper-tint), 5px -4px var(--paper-tint);
+}
+.column-status:hover:enabled .column-paper { transform: translate(1px, -2px) rotate(0deg); }
+.column-status:active:enabled .column-track { transform: scale(.96); }
+.column-status[aria-checked="true"] .column-track {
+  --paper-tint: var(--paper-ink);
+  box-shadow: 0 2px 6px color-mix(in srgb, var(--paper-ink) 20%, transparent);
+}
+.column-status[aria-checked="true"] .column-track::before { opacity: 1; }
+.column-status[aria-checked="true"] .column-state { left: 0; right: auto; color: var(--accent-ink); }
+:root[data-theme="dark"]:not([data-accent="ink"]) .column-status[aria-checked="true"] .column-track {
+  --paper-tint: color-mix(in srgb, var(--paper-ink) 55%, #12203d);
+}
+:root[data-accent="ink"] .column-status[aria-checked="true"] .column-state { color: #fff; }
+.column-status[aria-checked="true"] .column-paper { transform: translateX(33px) rotate(4deg); }
+.column-status[aria-checked="true"] .column-paper::before { opacity: 1; transform: rotate(-10deg) translateX(-2px); }
+.column-status[aria-checked="true"]:hover:enabled .column-paper { transform: translate(32px, -2px) rotate(0deg); }
+.column-glint {
+  position: absolute;
+  right: -3px;
+  top: -6px;
+  color: #ffb32f;
+  opacity: 0;
+  pointer-events: none;
+  animation: note-glint .46s .15s ease-out;
+}
+@keyframes note-glint {
+  from { opacity: 0; transform: translate(-3px, 5px) rotate(-36deg) scale(.3); }
+  38% { opacity: 1; transform: scale(1.08); }
+  to { opacity: 0; transform: translate(2px, -4px) rotate(24deg) scale(.35); }
+}
+.column-state svg { animation: column-wait .85s linear infinite; }
+@keyframes column-wait { to { transform: rotate(360deg); } }

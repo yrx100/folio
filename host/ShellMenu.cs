@@ -12,17 +12,18 @@ using Microsoft.Win32;
 
 internal static class ShellMenu
 {
-    const string Label = "Folio · 修改备注";
+    const string Background = @"%V\.";
     static readonly Dictionary<string, string> Paths = new Dictionary<string, string>
     {
         { @"Software\Classes\*\shell\ProjectNotesLite.Edit", "%1" },
         { @"Software\Classes\Directory\shell\ProjectNotesLite.Edit", @"%1\." },
-        { @"Software\Classes\Directory\Background\shell\ProjectNotesLite.Edit", @"%V\." },
+        { @"Software\Classes\Directory\Background\shell\ProjectNotesLite.Edit", Background },
     };
 
-    static string Command(string executable, string target)
+    static string Command(string executable, string target, bool legacy = false)
     {
-        return "\"" + executable + "\" --edit \"" + target + "\"";
+        string verb = target == Background && !legacy ? "--edit-current" : "--edit";
+        return "\"" + executable + "\" " + verb + " \"" + target + "\"";
     }
 
     static bool Owns(string path, string target, string executable, bool includeLegacy = false)
@@ -31,7 +32,8 @@ internal static class ShellMenu
         {
             var command = key == null ? null : key.GetValue("") as string;
             return string.Equals(command, Command(executable, target), StringComparison.OrdinalIgnoreCase) ||
-                (includeLegacy && string.Equals(command, Command(executable, "%1"), StringComparison.OrdinalIgnoreCase));
+                (includeLegacy && (string.Equals(command, Command(executable, "%1"), StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(command, Command(executable, target, true), StringComparison.OrdinalIgnoreCase)));
         }
     }
 
@@ -43,8 +45,9 @@ internal static class ShellMenu
             {
                 using (var key = Registry.CurrentUser.CreateSubKey(entry.Key))
                 {
-                    key.SetValue("", Label);
-                    key.SetValue("MUIVerb", Label);
+                    string label = entry.Value == Background ? "Folio · 修改当前文件夹备注" : "Folio · 修改备注";
+                    key.SetValue("", label);
+                    key.SetValue("MUIVerb", label);
                     key.SetValue("Icon", "\"" + executable + "\",0");
                     key.SetValue("MultiSelectModel", "Single");
                     using (var command = key.CreateSubKey("command"))
