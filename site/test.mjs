@@ -9,10 +9,13 @@ try {
     [1440, 900],
     [990, 672],
     [390, 844],
+    [375, 812],
     [320, 640],
   ]) {
     const page = await browser.newPage({
       viewport: { width, height },
+      isMobile: width < 768,
+      hasTouch: width < 768,
       reducedMotion: width === 390 ? 'reduce' : 'no-preference',
     });
     page.setDefaultTimeout(5500);
@@ -61,7 +64,7 @@ try {
       1350,
       true,
     ]);
-    await find('.viewer').evaluate(el => Promise.all(el.getAnimations().map(a => a.finished)));
+    await find('.viewer').evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
     const box = await video.boundingBox();
     const close = await find('.close').boundingBox();
     assert(box.width >= Math.min(width * 0.95, (height - 80) * 1.6));
@@ -76,6 +79,32 @@ try {
     await page.keyboard.press('Escape');
     await find('dialog').waitFor({ state: 'detached' });
     await navigate('try');
+    if (width < 768) {
+      const samplesFit = await find('.entry span').evaluateAll((cells) =>
+        cells.every(
+          (cell) => cell.scrollWidth <= cell.clientWidth && getComputedStyle(cell).whiteSpace === 'nowrap',
+        ),
+      );
+      assert(samplesFit, 'Sample names and notes should fit on one line');
+      const photo = find('.entry').nth(1);
+      const original = await photo.boundingBox();
+      await photo.tap();
+      const editor = find('.edit input');
+      assert.equal((await find('.edit').boundingBox()).height, original.height);
+      assert(await editor.evaluate((input) => input.scrollWidth <= input.clientWidth));
+      assert.match(await find('[role=status]').innerText(), /DSC_0827/);
+      const longNote = '日出时拍摄的照片'.repeat(10);
+      await editor.fill(longNote);
+      await find('[aria-label=保存备注]').tap();
+      assert.equal((await photo.boundingBox()).height, original.height);
+      assert.equal(await photo.locator(':scope > span:last-of-type').textContent(), longNote);
+      await photo.tap();
+      assert.equal(await editor.inputValue(), longNote);
+      await editor.fill('放弃这次修改');
+      await find('[aria-label=取消编辑]').tap();
+      assert.equal(await photo.locator(':scope > span:last-of-type').textContent(), longNote);
+      await find('.status button').tap();
+    }
     await find('#try .more').first().click();
     assert.equal(await find('.entry').count(), 2);
     await find('.entry').last().click();

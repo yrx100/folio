@@ -939,11 +939,15 @@ dialog::backdrop {
     font-size: 16px;
     margin-block: 17px;
   }
+  .sandbox {
+    width: 93%;
+  }
   .sandbox br {
     display: block;
   }
   .example {
-    padding: 16px 12px 10px;
+    padding: 16px 14px 10px;
+    border-radius: 18px;
   }
   .toolbar b {
     font-size: 16px;
@@ -959,34 +963,78 @@ dialog::backdrop {
     padding: 7px;
   }
   .row {
-    grid-template-columns: 38% 1fr auto;
-    padding: 8px 2px;
-    gap: 6px;
-    font-size: 13px;
-    min-height: 54px;
+    grid-template-columns: clamp(110px, 29vw, 144px) minmax(0, 1fr) auto;
+    padding: 5px 0;
+    gap: 7px;
+    font-size: 14px;
   }
-  .entry span {
-    white-space: normal;
-    overflow-wrap: anywhere;
+  .rows {
+    min-height: 232px;
+    padding: 4px 0;
+  }
+  .rows .row {
+    min-height: 56px;
+  }
+  .entry {
+    border-radius: 0;
+  }
+  .entry + .entry {
+    box-shadow: inset 0 1px var(--wash);
+  }
+  .entry > svg {
+    width: 16px;
   }
   .file {
-    gap: 4px;
-    font-size: 12px;
+    gap: 5px;
+    font-size: 13px;
   }
   .file svg {
-    font-size: 18px;
+    font-size: 20px;
   }
   .file img {
-    width: 19px;
+    width: 20px;
   }
   .headings {
-    min-height: 35px;
+    margin-top: 12px;
+    min-height: 36px;
+    font-size: 13px;
   }
   .edit {
-    grid-template-columns: 1fr auto auto;
+    grid-template-columns: auto minmax(0, 1fr) 40px 40px;
+    gap: 2px;
+    margin-inline: -6px;
+    padding-inline: 6px;
+    width: calc(100% + 12px);
+    border-radius: 12px;
+    color: var(--ink);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--blue) 48%, transparent);
   }
-  .edit .file {
-    grid-column: 1/-1;
+  .edit .file span {
+    display: none;
+  }
+  .edit input {
+    padding: 0 4px;
+    background: transparent;
+    height: 44px;
+    caret-color: var(--blue);
+  }
+  .edit input:focus {
+    outline: none;
+  }
+  .edit button {
+    height: 40px;
+    border-radius: 11px;
+    color: var(--muted);
+  }
+  .edit button:first-of-type {
+    grid-column: -2;
+    grid-row: 1;
+    background: #305fe4;
+    color: white;
+    box-shadow: 0 3px 8px #244ee92b;
+  }
+  .edit button:active {
+    transform: scale(0.93);
   }
   .edit input,
   .toolbar input {
@@ -994,9 +1042,6 @@ dialog::backdrop {
   }
   .toolbar input::placeholder {
     font-size: 13px;
-  }
-  .rows {
-    min-height: 228px;
   }
   .status {
     font-size: 12px;
@@ -1080,6 +1125,17 @@ dialog::backdrop {
     width: 42%;
   }
 }
+@media (max-width: 385px) {
+  .example {
+    padding-inline: 11px;
+  }
+  .row {
+    font-size: 13px;
+  }
+  .file {
+    font-size: 12px;
+  }
+}
 @media (max-width: 370px) {
   .cta {
     padding: 0 11px;
@@ -1095,15 +1151,23 @@ dialog::backdrop {
     font-size: 12px;
     padding: 8px 3px;
   }
-  .file {
-    font-size: 11px;
+  .row:not(.edit) {
+    grid-template-columns: 106px minmax(0, 1fr);
+    gap: 5px;
   }
-  .file svg,
-  .file img {
+  .entry > svg {
     display: none;
   }
   .ending {
     font-size: 12px;
+  }
+}
+@media (max-width: 350px) {
+  .edit {
+    grid-template-columns: minmax(0, 1fr) 40px 40px;
+  }
+  .edit .file {
+    display: none;
   }
 }
 @media (prefers-reduced-motion: reduce) {

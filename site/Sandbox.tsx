@@ -14,7 +14,7 @@ import {
 const sample = [
   { name: '白桦林', note: '日出前的原片，还没调色' },
   { name: 'DSC_0827.jpg', note: '日出时，山顶那间红屋子' },
-  { name: '路线图.pdf', note: '从北门出发，标了三个观景点' },
+  { name: '路线图.pdf', note: '北门路线，含三个观景点' },
   { name: '清单.txt', note: '' },
 ];
 
@@ -94,7 +94,7 @@ export function Sandbox() {
                 ) : (
                   <img src="folio.webp" width="24" alt="" />
                 )}
-                {name}
+                <span>{name}</span>
               </span>
             );
             return editing === name ? (
@@ -109,6 +109,7 @@ export function Sandbox() {
                 {file}
                 <input
                   autoFocus
+                  enterKeyHint="done"
                   maxLength={80}
                   aria-label={'编辑' + name + '备注'}
                   placeholder="写一句备注"
@@ -152,7 +153,9 @@ export function Sandbox() {
         </div>
         <div className="status">
           <span role="status">
-            {message || (key ? matches.length + ' 个匹配项' : '网页示例 · 刷新后重置')}
+            {editing
+              ? '正在编辑 ' + editing
+              : message || (key ? matches.length + ' 个匹配项' : '网页示例 · 刷新后重置')}
           </span>
           <button
             onClick={() => {
