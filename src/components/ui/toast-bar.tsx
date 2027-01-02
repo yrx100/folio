@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MPL-2.0
 import { ArrowCounterClockwise, CheckCircle, WarningCircle, X } from '@phosphor-icons/react';
 import type { UndoRecord } from '@/types';
 import { Button } from './button';

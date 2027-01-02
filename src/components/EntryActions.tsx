@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MPL-2.0
 import { NotePencil, Plus, Sparkle } from '@phosphor-icons/react';
 import type { EntryItem, NotesMap } from '@/types';
 import type { Selection } from './BatchSelection';

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MPL-2.0
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ArrowSquareOut, Keyboard, X } from '@phosphor-icons/react';
 import { onHostEvent, rpc } from '@/bridge';

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MPL-2.0
 import { build } from 'esbuild';
 import { execFileSync } from 'node:child_process';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';

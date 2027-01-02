@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MPL-2.0
 param(
   [string]$OutputDirectory = (Join-Path $PSScriptRoot 'bin'),
   [string]$ExplorerSigningThumbprint
@@ -35,7 +36,8 @@ using System.Reflection;
 [assembly: AssemblyFileVersion("$version.0")]
 [assembly: AssemblyInformationalVersion("$version")]
 "@ | Set-Content -LiteralPath $info -Encoding ascii
-  & "$fw\csc.exe" /nologo /optimize+ /target:winexe /platform:x64 /codepage:65001 /win32manifest:desktop.manifest /win32icon:installer\Folio.ico "/out:$OutputDirectory\Folio.exe" /resource:ThirdPartyNotices.txt,ThirdPartyNotices.txt /resource:bin\index.html,index.html /resource:explorer\ManagePackage.ps1,ManagePackage.ps1 "/resource:$core,Microsoft.Web.WebView2.Core.dll" "/resource:$loader,WebView2Loader.dll" "/reference:$core" "/reference:$http" "/reference:$vb" /reference:System.Security.dll /reference:System.Core.dll /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll $info host\Host.cs host\Storage.cs host\Summary.cs host\Preferences.cs host\ExplorerColumns.cs host\ShellMenu.cs host\FolderPicker.cs
+  $notices = 'LICENSE', 'NOTICE.txt', 'BRANDING.md', 'ThirdPartyNotices.txt' | ForEach-Object { "/resource:$_,$_" }
+  & "$fw\csc.exe" /nologo /optimize+ /target:winexe /platform:x64 /codepage:65001 /win32manifest:desktop.manifest /win32icon:installer\Folio.ico "/out:$OutputDirectory\Folio.exe" @notices /resource:bin\index.html,index.html /resource:explorer\ManagePackage.ps1,ManagePackage.ps1 "/resource:$core,Microsoft.Web.WebView2.Core.dll" "/resource:$loader,WebView2Loader.dll" "/reference:$core" "/reference:$http" "/reference:$vb" /reference:System.Security.dll /reference:System.Core.dll /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll $info host\Host.cs host\Storage.cs host\Summary.cs host\Preferences.cs host\ExplorerColumns.cs host\ShellMenu.cs host\FolderPicker.cs
   if ($LASTEXITCODE) { throw 'Desktop build failed' }
   & (Join-Path $PSScriptRoot 'explorer\build.ps1') -OutputDirectory $OutputDirectory -SigningThumbprint $ExplorerSigningThumbprint
 } finally {

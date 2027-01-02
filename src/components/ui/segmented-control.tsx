@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MPL-2.0
 import { motion } from 'motion/react';
 import { SPRING_PILL, cn } from '@/lib/utils';
 

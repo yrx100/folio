@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MPL-2.0
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { classifyEntry, formatBytes } from '@/utils/paths';
 import { FileGlyph } from './FileGlyph';

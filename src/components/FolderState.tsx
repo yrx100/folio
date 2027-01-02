@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MPL-2.0
 import { ArrowClockwise, ArrowSquareOut, CheckCircle, FolderOpen, MagnifyingGlass, WarningCircle } from '@phosphor-icons/react';
 import { FilterMode } from '@/types';
 import folder from '@/assets/folio.webp';

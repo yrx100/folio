@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MPL-2.0
 name: Windows Release
 
 on:
@@ -44,6 +45,11 @@ jobs:
           $target = Join-Path $env:RUNNER_TEMP 'FolioSmoke'
           $setup = Start-Process "dist/Folio-Setup-$version-x64.exe" -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/TASKS=explorer',('/DIR="' + $target + '"') -WindowStyle Hidden -Wait -PassThru
           if ($setup.ExitCode -ne 0 -or !(Test-Path "$target\Folio.exe")) { throw 'Folio installation failed' }
+          foreach ($notice in 'LICENSE', 'NOTICE.txt', 'BRANDING.md', 'ThirdPartyNotices.txt') {
+            if ((Get-FileHash -LiteralPath (Join-Path $target $notice)).Hash -ne (Get-FileHash -LiteralPath $notice).Hash) {
+              throw "Installed license or notice differs from source: $notice"
+            }
+          }
           $background = 'HKCU:\Software\Classes\Directory\Background\shell\ProjectNotesLite.Edit\command'
           $expected = '"' + $target + '\Folio.exe" --edit-current "%V\."'
           if ((Get-Item -LiteralPath $background).GetValue('') -ne $expected) { throw 'Missing Explorer background shortcut' }

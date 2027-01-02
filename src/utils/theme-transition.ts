@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MPL-2.0
 import { flushSync } from 'react-dom';
 import type { MouseEvent } from 'react';
 

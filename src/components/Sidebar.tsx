@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MPL-2.0
 import React, { useLayoutEffect, useRef } from 'react';
 import {
   CaretRight, FolderPlus, GearSix, House, Moon, Note, Question, Sun, TreeStructure,

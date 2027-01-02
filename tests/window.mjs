@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MPL-2.0
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';

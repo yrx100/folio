@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MPL-2.0
 // Executed only by tests/webview.ps1 in a private scratch directory. Load
 // the packaged Host to exercise its embedded HTML and native bridge together.
 using System;

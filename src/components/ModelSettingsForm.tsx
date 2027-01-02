@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MPL-2.0
 import React, { useEffect, useState } from 'react';
 import { ArrowCounterClockwise, Check, CheckCircle, Eye, EyeSlash, ShieldCheck } from '@phosphor-icons/react';
 import { rpc } from '@/bridge';

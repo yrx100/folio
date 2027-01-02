@@ -1,3 +1,4 @@
+; SPDX-License-Identifier: MPL-2.0
 [LangOptions]
 LanguageName=简体中文
 LanguageID=$0804

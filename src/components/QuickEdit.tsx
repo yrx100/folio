@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MPL-2.0
 import { useEffect, useRef, useState } from 'react';
 import { ArrowCounterClockwise, Check, FolderSimple, GearSix, HardDrive, NotePencil } from '@phosphor-icons/react';
 import { onHostEvent, rpc } from '@/bridge';

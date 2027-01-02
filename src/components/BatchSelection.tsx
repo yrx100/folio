@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MPL-2.0
 import { useLayoutEffect, useRef } from 'react';
 import { Eraser, Sparkle, X } from '@phosphor-icons/react';
 import type { EntryItem } from '@/types';

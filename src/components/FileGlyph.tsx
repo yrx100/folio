@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MPL-2.0
 import {
   File, FileArchive, FileCode, FileImage, FilePdf, FileText, FileXls, FolderOpen, FolderSimple,
 } from '@phosphor-icons/react';

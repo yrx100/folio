@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MPL-2.0 */
 /* Move the full-width editor with the edge of the list. Only the space
    reserved for it changes size, so text and controls never reflow mid-slide. */
 .inspector-slot {

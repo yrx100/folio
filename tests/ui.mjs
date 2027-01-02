@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MPL-2.0
 // Run against the actual bundle with a deterministic in-memory WebView2 bridge.
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright-core';

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MPL-2.0
 import { ArrowLeft, ArrowClockwise, CaretRight, MagnifyingGlass, SidebarSimple, X } from '@phosphor-icons/react';
 import type { Crumb } from '@/utils/paths';
 import { Button } from './ui/button';

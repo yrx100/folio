@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MPL-2.0
 import { rpc } from '@/bridge';
 import type { EntryItem, NotesMap } from '@/types';
 

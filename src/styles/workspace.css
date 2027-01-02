@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MPL-2.0 */
 .folio-app {
   --tree-width: clamp(208px, 18.8vw, 268px);
   --rail-width: 56px;

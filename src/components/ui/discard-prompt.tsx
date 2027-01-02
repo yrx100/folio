@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MPL-2.0
 import { useEffect, useRef, useState } from 'react';
 import { NotePencil } from '@phosphor-icons/react';
 import { Button } from './button';

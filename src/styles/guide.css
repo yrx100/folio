@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MPL-2.0 */
 .driver-popover.folio-guide {
   max-width: min(348px, calc(100vw - 24px));
   min-width: min(288px, calc(100vw - 24px));

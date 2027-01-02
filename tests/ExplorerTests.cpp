@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MPL-2.0
 #include <windows.h>
 #include <shlobj.h>
 #include <wrl.h>

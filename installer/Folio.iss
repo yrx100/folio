@@ -1,4 +1,5 @@
-﻿#ifndef AppVersion
+﻿; SPDX-License-Identifier: MPL-2.0
+#ifndef AppVersion
   #define AppVersion "1.2.3"
 #endif
 #ifndef BuildDir
@@ -42,6 +43,9 @@ Source: "{#BuildDir}\Folio.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#BuildDir}\FolioExplorer.dll"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#BuildDir}\FolioExplorer.msix"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#BuildDir}\FolioLogo.png"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\NOTICE.txt"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\BRANDING.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\ThirdPartyNotices.txt"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]

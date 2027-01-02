@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MPL-2.0
 import { useEffect, useRef, useState } from 'react';
 import { CaretLeft, CaretRight, Check, CheckCircle, Eraser, ShieldCheck, Sparkle, StopCircle, WarningCircle, X } from '@phosphor-icons/react';
 import { Workspace } from '@/workspace';

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MPL-2.0
 $ErrorActionPreference = 'Stop'
 $directory = $env:FOLIO_MENU_DIRECTORY
 $action = $env:FOLIO_MENU_ACTION

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MPL-2.0
 import { useEffect, useRef } from 'react';
 import {
   ArrowCounterClockwise, ArrowSquareOut, Check, CheckCircle, FolderOpen, HardDrive,

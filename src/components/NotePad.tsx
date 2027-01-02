@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MPL-2.0
 import { Sparkle, StopCircle } from '@phosphor-icons/react';
 import { cn } from '@/lib/utils';
 import { Button } from './ui/button';

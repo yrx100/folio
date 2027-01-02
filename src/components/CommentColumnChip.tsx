@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MPL-2.0
 import { useEffect, useRef, useState } from 'react';
 import { CircleNotch, Columns, Sparkle } from '@phosphor-icons/react';
 import { onHostEvent, rpc } from '@/bridge';

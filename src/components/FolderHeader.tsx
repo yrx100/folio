@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MPL-2.0
 import React, { useEffect, useRef, useState } from 'react';
 import { Check, FolderOpen, NotePencil, Sparkle, X } from '@phosphor-icons/react';
 import { EntryItem } from '@/types';

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MPL-2.0
 import { chromium } from 'playwright-core';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';

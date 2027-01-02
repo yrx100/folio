@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MPL-2.0
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright-core';
 import { openWindow } from './window.mjs';

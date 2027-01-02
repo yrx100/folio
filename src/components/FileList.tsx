@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MPL-2.0
 import { useLayoutEffect, useMemo, useState } from 'react';
 import { Check, X } from '@phosphor-icons/react';
 import type { DensityMode, EntryItem } from '@/types';

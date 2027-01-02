@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MPL-2.0
 import { AccentTone, DensityMode, ThemeMode, UiPreferences, ViewMode } from '../types';
 import { rpc } from '../bridge';
 

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MPL-2.0
 import { chromium } from 'playwright-core';
 import { readFile, writeFile } from 'node:fs/promises';
 

@@ -1,0 +1,23 @@
+Folio | 源代码与许可
+
+Folio 的自有代码以 Mozilla Public License 2.0（MPL-2.0）提供。
+完整条款见 LICENSE。官方发布版的对应源码可在下列地址免费获取。
+选择与安装版本对应的发布条目，下载其中的 Source code (zip)。
+
+Source code for official builds is available free of charge. Download
+“Source code (zip)” from the release matching your installed version.
+https://github.com/yrx100/folio/releases
+
+源代码仓库 / Source repository
+https://github.com/yrx100/folio
+
+This Source Code Form is subject to the terms of the Mozilla Public
+License, v. 2.0. If a copy of the MPL was not distributed with this
+file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+本声明适用于 Folio 自有源码、测试、构建和安装脚本，以及不支持注释的
+项目配置文件（components.json、package.json、package-lock.json 和
+tsconfig.json）中由项目编写的部分。
+
+品牌、Logo 与插画的单独授权见 BRANDING.md。第三方组件保留各自的许可，
+相关声明见 ThirdPartyNotices.txt。

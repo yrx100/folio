@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MPL-2.0
 type PendingRequest = {
   resolve: (value: any) => void;
   reject: (reason?: any) => void;

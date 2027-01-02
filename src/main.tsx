@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MPL-2.0
 import { createRoot } from 'react-dom/client';
 import { MotionConfig } from 'motion/react';
 import { ArrowClockwise, WarningCircle } from '@phosphor-icons/react';

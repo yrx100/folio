@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MPL-2.0
 import { driver, DriveStep } from 'driver.js';
 import type { PopoverDOM } from 'driver.js';
 import 'driver.js/dist/driver.css';

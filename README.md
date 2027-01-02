@@ -2,6 +2,8 @@
 
 给 Windows 文件和文件夹写一句备注。记不清文件名时，在当前目录搜备注也能找到。
 
+代码采用 [MPL-2.0](LICENSE)，[品牌、Logo 和插画](BRANDING.md)单独授权。
+
 ![欢迎使用 Folio](docs/welcome.png)
 
 ## 第一次打开
@@ -120,3 +122,11 @@ npm run test:ui
 ## 视觉资源
 
 [纸艺插画与图标说明](design/paper-art.md)记录了原始提示词和导出方式。插画随应用一起打包，显示欢迎页无需联网。更新界面后，运行 `npm run previews` 可用本机 Edge 和独立测试资料重建文档截图。`npm run preview:film` 使用 Edge 和 FFmpeg 在 `dist/` 导出短片。
+
+## 许可与源码
+
+Folio 的自有代码采用 [Mozilla Public License 2.0](LICENSE)，允许商用和修改。对外分发编译版本时，须向接收者提供受 MPL 保护部分的对应源码（包括对这些文件的修改），并告知获取方式。独立新增且不含 MPL 代码的文件可以另选许可。
+
+可保留原有素材进行 Fork、本地构建和测试。对外发布修改版时，请更换品牌、Logo 和插画，或事先取得书面授权。具体范围见[品牌与视觉素材许可](BRANDING.md)。第三方组件遵循[各自的许可](ThirdPartyNotices.txt)。
+
+官方版本的源码可从 [GitHub Releases](https://github.com/yrx100/folio/releases) 对应版本的 **Source code (zip)** 下载。安装目录中的 [NOTICE.txt](NOTICE.txt) 也列出了获取方式。分发自行编译的修改版时，请补充该版本的实际源码地址。
