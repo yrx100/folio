@@ -23,7 +23,7 @@ import { DemoPlayer } from './DemoPlayer';
 import { Sandbox } from './Sandbox';
 
 const repo = 'https://github.com/yrx100/folio';
-const version = '1.2.2';
+const version = '1.2.3';
 const release = repo + '/releases/tag/v' + version;
 const installer = repo + '/releases/download/v' + version + '/Folio-Setup-' + version + '-x64.exe';
 const links = [
